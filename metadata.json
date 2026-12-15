@@ -1,0 +1,6 @@
+{
+  "name": "Raglan Pharmaceuticals OMS",
+  "description": "Frontend-first reference prototype for the Raglan Pharmaceuticals Order Management System (v0.2), demonstrating role-based workflows across Sales, Credit Control, Sales Ledger, Warehouse, Management, and Administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
