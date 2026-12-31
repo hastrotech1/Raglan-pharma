@@ -7,18 +7,11 @@ export const Label = React.forwardRef<
 >(({ className, children, required, ...props }, ref) => (
   <label
     ref={ref}
-    className={cn(
-      'block text-sm font-semibold text-[#111827] mb-1.5',
-      className,
-    )}
+    className={cn('mb-1.5 block text-sm font-semibold text-ink', className)}
     {...props}
   >
     {children}
-    {required && (
-      <span className="text-[#B91C1C] ml-1" aria-hidden="true">
-        *
-      </span>
-    )}
+    {required && <span className="ml-1 font-normal text-slate-600">(required)</span>}
   </label>
 ));
 Label.displayName = 'Label';
@@ -30,10 +23,9 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      'w-full min-h-[40px] rounded-md border bg-white px-3 py-2 text-sm text-[#111827] placeholder:text-slate-400 transition-colors',
-      'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#15803D] focus-visible:border-[#15803D]',
+      'w-full min-h-11 rounded-md border bg-white px-3 py-2 text-base text-ink sm:text-sm placeholder:text-slate-500 transition-colors',
       'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500',
-      hasError ? 'border-[#B91C1C] bg-red-50/30' : 'border-slate-300',
+      hasError ? 'border-danger bg-red-50/30' : 'border-slate-400',
       className,
     )}
     {...props}
@@ -48,10 +40,9 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      'w-full min-h-[88px] rounded-md border bg-white px-3 py-2 text-sm text-[#111827] placeholder:text-slate-400 transition-colors',
-      'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#15803D] focus-visible:border-[#15803D]',
+      'w-full min-h-[88px] rounded-md border bg-white px-3 py-2 text-base text-ink sm:text-sm placeholder:text-slate-500 transition-colors',
       'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500',
-      hasError ? 'border-[#B91C1C] bg-red-50/30' : 'border-slate-300',
+      hasError ? 'border-danger bg-red-50/30' : 'border-slate-400',
       className,
     )}
     {...props}
@@ -66,10 +57,9 @@ export const Select = React.forwardRef<
   <select
     ref={ref}
     className={cn(
-      'w-full min-h-[40px] rounded-md border bg-white px-3 py-2 text-sm text-[#111827] transition-colors',
-      'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#15803D] focus-visible:border-[#15803D]',
+      'w-full min-h-11 rounded-md border bg-white px-3 py-2 text-base text-ink sm:text-sm transition-colors',
       'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500',
-      hasError ? 'border-[#B91C1C] bg-red-50/30' : 'border-slate-300',
+      hasError ? 'border-danger bg-red-50/30' : 'border-slate-400',
       className,
     )}
     {...props}
@@ -78,18 +68,3 @@ export const Select = React.forwardRef<
   </select>
 ));
 Select.displayName = 'Select';
-
-export function FieldError({
-  id,
-  message,
-}: {
-  id?: string;
-  message?: string;
-}) {
-  if (!message) return null;
-  return (
-    <p id={id} role="alert" className="mt-1.5 text-xs font-medium text-[#B91C1C]">
-      {message}
-    </p>
-  );
-}

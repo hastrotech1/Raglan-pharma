@@ -1,332 +1,185 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShieldAlert, CheckCircle2, PauseCircle, MailWarning } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useSession } from '@/src/app/providers/SessionContext';
-import { useToast } from '@/src/app/providers/AppProviders';
-import { adminService, salesAdminService } from '@/src/services';
+import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
+import { FormField } from '@/src/components/forms/FormField';
+import { ReasonedDecisionForm } from '@/src/components/forms/ReasonedDecisionForm';
 import { PageHeader } from '@/src/components/layout/PageHeader';
-import { StatusBadge } from '@/src/components/shared/StatusBadge';
-import { EmptyState, ErrorState } from '@/src/components/shared/StateDisplays';
+import { Facts, Section } from '@/src/components/layout/Section';
+import { DecisionNote } from '@/src/components/shared/DecisionNote';
+import { QueueRow } from '@/src/components/shared/QueueRow';
 import { Button } from '@/src/components/ui/Button';
 import { Dialog, DialogClose, DialogContent } from '@/src/components/ui/Dialog';
-import { FieldError, Label, Select, Textarea } from '@/src/components/ui/FormControls';
-import { Skeleton } from '@/src/components/ui/Skeleton';
-import { formatDateTime } from '@/src/lib/utils';
+import { Textarea } from '@/src/components/ui/FormControls';
+import { Tabs, TabsList, TabsPanel, TabsTrigger } from '@/src/components/ui/Tabs';
+import { useAction } from '@/src/hooks/useAction';
+import { useSelectedOrder } from '@/src/hooks/useSelectedOrder';
+import { useTab } from '@/src/hooks/useTab';
+import { formatDateTime, plural } from '@/src/lib/utils';
+import { salesAdminService } from '@/src/services';
+import type { AccountReviewDecisionInput } from '@/src/services/contracts';
+import type { OrderSummaryView } from '@/src/types/domain';
 
-export default function SalesAdminPage() {
+function ReviewQueue() {
   const { activeUser } = useSession();
-  const { pushToast } = useToast();
-  const queryClient = useQueryClient();
-
-  const [reviewOrderId, setReviewOrderId] = useState<string | null>(null);
-  const [decision, setDecision] = useState<'RELEASE' | 'HOLD'>('RELEASE');
-  const [reasonCode, setReasonCode] = useState('AR-02');
-  const [reasonText, setReasonText] = useState('');
-  const [reasonError, setReasonError] = useState('');
-
-  const [noticeOrderId, setNoticeOrderId] = useState<string | null>(null);
-  const [noticeNote, setNoticeNote] = useState('');
-
-  const reviewsQ = useQuery({
-    queryKey: ['sales-admin-reviews', activeUser.id],
-    queryFn: () => salesAdminService.getAccountReviews(activeUser.id),
+  const [selectedId, select] = useSelectedOrder();
+  const reviews = useQuery({ queryKey: ['account-reviews', activeUser.id], queryFn: () => salesAdminService.getAccountReviews(activeUser.id) });
+  const selected = reviews.data?.find((r) => r.order.id === selectedId);
+  const decide = useAction({
+    run: ({ orderId, ...input }: AccountReviewDecisionInput & { orderId: string }) => salesAdminService.decideAccountReview(activeUser.id, orderId, input),
+    success: (order, input) => ({
+      title: input.decision === 'RELEASE' ? `${order.reference} released` : `${order.reference} kept on hold`,
+      description: input.decision === 'RELEASE' ? 'The warehouse can see it now.' : 'The salesman has a notification.',
+    }),
+    onSuccess: () => select(null),
   });
-  const rejectionsQ = useQuery({
-    queryKey: ['sales-admin-rejections', activeUser.id],
-    queryFn: () => salesAdminService.getPendingRejections(activeUser.id),
-  });
-  const reasonCodesQ = useQuery({
-    queryKey: ['reason-codes'],
-    queryFn: () => adminService.getReasonCodes(),
-  });
-
-  const decideMutation = useMutation({
-    mutationFn: () => {
-      if (!reasonText.trim()) {
-        setReasonError('Mandatory reason text is required.');
-        return Promise.reject(new Error('Reason text required'));
-      }
-      setReasonError('');
-      return salesAdminService.decideAccountReview(activeUser.id, reviewOrderId!, {
-        decision,
-        reasonCode,
-        reasonText,
-      });
-    },
-    onSuccess: (updated) => {
-      queryClient.invalidateQueries({ queryKey: ['sales-admin-reviews'] });
-      queryClient.invalidateQueries({ queryKey: ['orders'] });
-      queryClient.invalidateQueries({ queryKey: ['notifications'] });
-      setReviewOrderId(null);
-      setReasonText('');
-      pushToast({
-        variant: 'success',
-        title: decision === 'RELEASE' ? `Released ${updated.reference}` : `Placed ${updated.reference} on Hold`,
-        description:
-          decision === 'RELEASE'
-            ? 'Order released to warehouse pick queue.'
-            : 'Order remains in SUBMITTED with holdState = HELD.',
-      });
-    },
-  });
-
-  const issueNoticeMutation = useMutation({
-    mutationFn: () => salesAdminService.issueRejectionNotice(activeUser.id, noticeOrderId!, noticeNote),
-    onSuccess: (updated) => {
-      queryClient.invalidateQueries({ queryKey: ['sales-admin-rejections'] });
-      queryClient.invalidateQueries({ queryKey: ['orders'] });
-      setNoticeOrderId(null);
-      setNoticeNote('');
-      pushToast({
-        variant: 'success',
-        title: `Rejection notice recorded for ${updated.reference}`,
-        description: 'Standard rejection notice logged and salesman notified.',
-      });
-    },
-  });
-
-  const accountReasonCodes = (reasonCodesQ.data ?? []).filter((r) => r.category === 'ACCOUNT_REVIEW');
-  const reviews = reviewsQ.data ?? [];
-  const rejections = rejectionsQ.data ?? [];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        breadcrumbs={[{ label: 'Sales Administration' }]}
-        title="Sales Administration Queues"
-        description="Manage flagged existing-client account reviews, held orders, and rejection notices."
-        actions={
-          <Link to="/orders/new">
-            <Button variant="secondary">Manual Order Entry</Button>
-          </Link>
+    <Section title="Flagged and held orders" description="Orders from existing clients whose demo account carries a flag." flush>
+      <QueryView query={reviews}>
+        {(items) =>
+          items.length === 0 ? (
+            <EmptyState title="No orders to review" description="An order for a flagged client, such as Thistlewold, appears here." />
+          ) : (
+            <ul className="divide-y divide-slate-200">
+              {items.map(({ order, review, isStale }) => (
+                <QueueRow key={review.id} order={order} action={<Button onClick={() => select(order.id)}>Review</Button>}>
+                  <p>
+                    <strong className="text-warning">{review.status === 'HELD' ? 'On hold.' : 'Waiting for review.'}</strong> {order.holdReason}
+                  </p>
+                  <p className="text-xs">
+                    From {order.salesmanName}, submitted {formatDateTime(order.submittedAt)}
+                    {isStale && <strong className="text-danger">. Held for over 24 hours</strong>}
+                  </p>
+                </QueueRow>
+              ))}
+            </ul>
+          )
         }
-      />
-
-      {/* Account Review & Stale Hold Queue */}
-      <section className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-amber-700" aria-hidden="true" />
-            <h2 className="text-sm font-bold text-[#111827]">
-              Existing-Client Account Reviews & Held Orders ({reviews.length})
-            </h2>
-          </div>
-        </div>
-
-        {reviewsQ.isLoading ? (
-          <div className="p-5"><Skeleton className="h-32 w-full" /></div>
-        ) : reviewsQ.error ? (
-          <div className="p-5"><ErrorState error={reviewsQ.error} /></div>
-        ) : reviews.length === 0 ? (
-          <div className="p-6">
-            <EmptyState
-              title="No account reviews open"
-              description="Submit an order for an ON_HOLD existing client (e.g. Severn Valley Pharmacy) while account checks are enabled to trigger a review."
-            />
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-200">
-            {reviews.map(({ order, review, isStale }) => (
-              <div key={review.id} className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link to={`/orders/${order.id}`} className="font-mono text-xs font-bold text-[#15803D] hover:underline">
-                      {order.reference}
-                    </Link>
-                    <span className="text-sm font-bold text-[#111827]">{order.clientName}</span>
-                    <StatusBadge status={order.status} statusDetail={order.statusDetail} showDetail />
-                    {isStale && (
-                      <span className="rounded border border-red-300 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-[#991B1B]">
-                        Stale Hold (&gt;24h)
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-600">{review.flagReason}</p>
-                  <p className="text-xs text-slate-500">
-                    Salesman: {order.salesmanName} · Opened {formatDateTime(review.openedAt)}
-                  </p>
-                  {review.decisions.length > 0 && (
-                    <p className="text-xs text-amber-900 bg-amber-50 rounded px-2.5 py-1 inline-block mt-1">
-                      Latest decision: {review.decisions[review.decisions.length - 1].decision} —{' '}
-                      {review.decisions[review.decisions.length - 1].reasonText}
-                    </p>
-                  )}
+      </QueryView>
+      <div className="border-t border-slate-200 px-4 py-3 sm:px-5">
+        <DecisionNote id="OD-04" />
+        <DecisionNote id="OD-10" />
+      </div>
+      <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && select(null)}>
+        {selected && (
+          <DialogContent title={`Review ${selected.order.reference}`} description={selected.order.clientName}>
+            <div className="space-y-5">
+              <Facts
+                columns={2}
+                items={[
+                  ['Flag', selected.review.flagReason],
+                  ['Salesman', selected.order.salesmanName],
+                  ['Order', `${plural(selected.order.lines.length, 'product')}, ${plural(selected.order.lines.reduce((sum, l) => sum + l.quantity, 0), 'unit')}`],
+                  ['Account', selected.order.clientAccountNumber ?? 'None'],
+                ]}
+              />
+              {selected.review.decisions.length > 0 && (
+                <div className="text-sm">
+                  <h3 className="font-bold">Earlier decisions</h3>
+                  <ul className="mt-1 space-y-1 text-slate-600">
+                    {selected.review.decisions.map((d) => (
+                      <li key={d.id}>
+                        {d.decidedByName}, {formatDateTime(d.decidedAt)}: {d.reasonText}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setReviewOrderId(order.id);
-                      setDecision('HOLD');
-                      setReasonCode('AR-01');
-                      setReasonText('');
-                      setReasonError('');
-                    }}
-                  >
-                    <PauseCircle className="h-4 w-4" aria-hidden="true" />
-                    Hold Order
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      setReviewOrderId(order.id);
-                      setDecision('RELEASE');
-                      setReasonCode('AR-02');
-                      setReasonText('');
-                      setReasonError('');
-                    }}
-                  >
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    Release Order
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
+              )}
+              <ReasonedDecisionForm
+                busy={decide.isPending}
+                onSubmit={(input) => decide.mutate({ orderId: selected.order.id, ...input })}
+                options={[
+                  { value: 'RELEASE', label: 'Release the order', effect: 'It moves to Released and enters the picking queue.', reasonCodes: ['AR-02'], submitLabel: 'Release order', tone: 'primary' },
+                  { value: 'HOLD', label: 'Keep it on hold', effect: 'It stays at Submitted. The salesman is told why.', reasonCodes: ['AR-01'], submitLabel: 'Keep on hold', tone: 'primary' },
+                ]}
+              />
+            </div>
+          </DialogContent>
         )}
-      </section>
+      </Dialog>
+    </Section>
+  );
+}
 
-      {/* Rejection Notice Queue */}
-      <section className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
-          <MailWarning className="h-4 w-4 text-[#B91C1C]" aria-hidden="true" />
-          <h2 className="text-sm font-bold text-[#111827]">
-            Pending Rejection Notices ({rejections.length})
-          </h2>
-        </div>
+function RejectionNotices() {
+  const { activeUser } = useSession();
+  const [selected, setSelected] = useState<OrderSummaryView | null>(null);
+  const [note, setNote] = useState('');
+  const rejections = useQuery({ queryKey: ['pending-rejections', activeUser.id], queryFn: () => salesAdminService.getPendingRejections(activeUser.id) });
+  const record = useAction({
+    run: (orderId: string) => salesAdminService.issueRejectionNotice(activeUser.id, orderId, note),
+    success: (order) => ({ title: `Notice recorded for ${order.reference}`, description: 'Nothing was sent to the client.' }),
+    onSuccess: () => {
+      setSelected(null);
+      setNote('');
+    },
+  });
 
-        {rejectionsQ.isLoading ? (
-          <div className="p-5"><Skeleton className="h-28 w-full" /></div>
-        ) : rejections.length === 0 ? (
-          <div className="p-6">
-            <EmptyState
-              title="No rejection notices pending"
-              description="When Credit Control rejects a new-client application, the notice task appears here."
-            />
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-200">
-            {rejections.map(({ order, assessment }) => (
-              <div key={order.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Link to={`/orders/${order.id}`} className="font-mono text-xs font-bold text-[#15803D] hover:underline">
-                      {order.reference}
-                    </Link>
-                    <span className="text-sm font-bold text-[#111827]">{order.clientName}</span>
-                  </div>
-                  <p className="text-xs text-slate-600">
-                    Credit Decision: <strong>{assessment.reasonCode}</strong> — {assessment.reasonText}
+  return (
+    <Section title="Rejection notices to record" flush>
+      <QueryView query={rejections}>
+        {(items) =>
+          items.length === 0 ? (
+            <EmptyState title="No notices to record" description="A simulated credit rejection creates one." />
+          ) : (
+            <ul className="divide-y divide-slate-200">
+              {items.map(({ order, assessment }) => (
+                <QueueRow key={order.id} order={order} action={<Button onClick={() => setSelected(order)}>Record notice</Button>}>
+                  <p>{assessment.reasonText}</p>
+                  <p className="text-xs">
+                    Rejected by {assessment.decidedByName}, {formatDateTime(assessment.decidedAt)}
                   </p>
-                  <p className="text-xs text-slate-500">
-                    Decided by {assessment.decidedByName} · {formatDateTime(assessment.decidedAt)}
-                  </p>
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setNoticeOrderId(order.id);
-                    setNoticeNote('');
-                  }}
-                >
-                  Prepare &amp; Issue Standard Notice
+                </QueueRow>
+              ))}
+            </ul>
+          )
+        }
+      </QueryView>
+      <div className="border-t border-slate-200 px-4 py-3 sm:px-5">
+        <DecisionNote id="OD-03" />
+      </div>
+      <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
+        {selected && (
+          <DialogContent title={`Record notice for ${selected.reference}`} description="This closes the internal task. Nothing is sent to the client.">
+            <div className="space-y-5">
+              <blockquote className="rounded-md border border-slate-200 bg-slate-50 p-3.5 text-sm">
+                Order {selected.reference} for {selected.clientName} will not proceed. The final wording is subject to Raglan approval.
+              </blockquote>
+              <FormField label="Internal note">{(control) => <Textarea {...control} value={note} onChange={(e) => setNote(e.target.value)} />}</FormField>
+              <div className="flex justify-end gap-3">
+                <DialogClose asChild>
+                  <Button variant="secondary">Cancel</Button>
+                </DialogClose>
+                <Button disabled={record.isPending} onClick={() => record.mutate(selected.id)}>
+                  Record notice
                 </Button>
               </div>
-            ))}
-          </div>
+            </div>
+          </DialogContent>
         )}
-      </section>
-
-      {/* Account Review Decision Modal */}
-      <Dialog open={Boolean(reviewOrderId)} onOpenChange={(o) => !o && setReviewOrderId(null)}>
-        <DialogContent
-          title={decision === 'RELEASE' ? 'Release Order from Account Hold' : 'Place Order on Hold'}
-          description="Record a Sales Administration review decision with mandatory rationale."
-        >
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="ar-reason-code" required>Reason Code</Label>
-              <Select
-                id="ar-reason-code"
-                value={reasonCode}
-                onChange={(e) => setReasonCode(e.target.value)}
-              >
-                {accountReasonCodes.map((rc) => (
-                  <option key={rc.id} value={rc.code}>
-                    {rc.code} — {rc.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="ar-reason-text" required>Decision Rationale</Label>
-              <Textarea
-                id="ar-reason-text"
-                value={reasonText}
-                hasError={Boolean(reasonError)}
-                onChange={(e) => setReasonText(e.target.value)}
-                placeholder={
-                  decision === 'RELEASE'
-                    ? 'e.g. Verified clearance payment received; releasing to warehouse.'
-                    : 'e.g. Holding order pending overdue balance confirmation.'
-                }
-              />
-              <FieldError message={reasonError} />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <DialogClose asChild>
-                <Button variant="secondary">Cancel</Button>
-              </DialogClose>
-              <Button
-                variant={decision === 'RELEASE' ? 'primary' : 'outlineWarning'}
-                disabled={decideMutation.isPending}
-                onClick={() => decideMutation.mutate()}
-              >
-                {decision === 'RELEASE' ? 'Confirm Release' : 'Confirm Hold'}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
       </Dialog>
+    </Section>
+  );
+}
 
-      {/* Issue Rejection Notice Modal */}
-      <Dialog open={Boolean(noticeOrderId)} onOpenChange={(o) => !o && setNoticeOrderId(null)}>
-        <DialogContent
-          title="Issue Standard Rejection Notice"
-          description="Records that the standard rejection notice has been issued and notifies the assigned salesman."
-        >
-          <div className="space-y-4">
-            <div className="rounded border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-              Standard wording owned by Sales Administration. Salesman is also notified in-app for follow-up.
-            </div>
-            <div>
-              <Label htmlFor="rn-note">Optional Administration Note</Label>
-              <Textarea
-                id="rn-note"
-                value={noticeNote}
-                onChange={(e) => setNoticeNote(e.target.value)}
-                placeholder="Optional note appended to the rejection notice record..."
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <DialogClose asChild>
-                <Button variant="secondary">Cancel</Button>
-              </DialogClose>
-              <Button
-                disabled={issueNoticeMutation.isPending}
-                onClick={() => issueNoticeMutation.mutate()}
-              >
-                Record Notice Issued
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
+export default function SalesAdminPage() {
+  const tab = useTab(['review', 'notices']);
+  return (
+    <>
+      <PageHeader breadcrumbs={[{ label: 'Review queue' }]} title="Review queue" description="Decisions here are simulated." />
+      <Tabs {...tab}>
+        <TabsList aria-label="Sales Administration work">
+          <TabsTrigger value="review">Orders to review</TabsTrigger>
+          <TabsTrigger value="notices">Rejection notices</TabsTrigger>
+        </TabsList>
+        <TabsPanel value="review">
+          <ReviewQueue />
+        </TabsPanel>
+        <TabsPanel value="notices">
+          <RejectionNotices />
+        </TabsPanel>
+      </Tabs>
+    </>
   );
 }

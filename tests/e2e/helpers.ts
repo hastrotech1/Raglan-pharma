@@ -1,0 +1,73 @@
+import { expect, test as base, type Page } from '@playwright/test';
+
+/** Fails a test on any uncaught error or console error, whatever else it checks. */
+export const test = base.extend<{ noErrors: void }>({
+  noErrors: [
+    async ({ page }, use) => {
+      const problems: string[] = [];
+      page.on('pageerror', (error) => problems.push(error.message));
+      page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+      await use();
+      expect(problems).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+export { expect };
+
+export const ROLES = [
+  'Salesman',
+  'Sales Administration',
+  'Credit Control Clerk',
+  'Sales Ledger Clerk',
+  'Warehouse Team Member',
+  'Warehouse Supervisor',
+  'Manager',
+  'System Administrator',
+] as const;
+/** Names the role selector shows, where they differ from the full name. */
+const SHORT: Partial<Record<Role, string>> = {
+  'Sales Administration': 'Sales Admin',
+  'Credit Control Clerk': 'Credit Control',
+  'Sales Ledger Clerk': 'Sales Ledger',
+  'Warehouse Team Member': 'Warehouse',
+  'Warehouse Supervisor': 'Supervisor',
+  'System Administrator': 'System Admin',
+};
+export const roleSelector = (page: Page, role: Role) => page.getByRole('button', { name: new RegExp(`^Demo role ${SHORT[role] ?? role} ?,`) });
+export type Role = (typeof ROLES)[number];
+
+/** Chooses a role from the start page. */
+export async function begin(page: Page, role: Role) {
+  await page.goto('/start');
+  await page.getByRole('main').getByRole('button', { name: new RegExp(`^${role}`) }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();
+}
+
+/** Changes role with the selector in the top bar. */
+export async function become(page: Page, role: Role) {
+  await page.getByRole('button', { name: /^Demo role/ }).click();
+  await page.getByRole('menuitemradio', { name: new RegExp(`^${role}`) }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();
+  await expect(roleSelector(page, role)).toBeVisible();
+}
+
+export const goTo = (page: Page, item: string) => page.getByRole('navigation', { name: /main/i }).getByRole('link', { name: item }).click();
+
+export const row = (page: Page, reference: string) => page.getByRole('main').getByRole('listitem').filter({ hasText: reference });
+
+/** Fills in and submits the order form, then returns the new order's reference. */
+export async function finishOrder(page: Page, products: Array<[string, number]>) {
+  for (const [name, quantity] of products) {
+    await page.getByRole('button', { name: `Add ${name}` }).click();
+    await page.getByRole('spinbutton', { name: `Quantity of ${name}` }).fill(String(quantity));
+  }
+  await page.getByRole('button', { name: 'Review order' }).click();
+  await page.getByRole('button', { name: 'Submit order' }).click();
+  const title = page.getByRole('heading', { level: 1, name: /^DEMO-/ });
+  await expect(title).toBeVisible();
+  return ((await title.textContent()) ?? '').split(',')[0];
+}
+
+export const AMOX = 'Amoxicillin 500mg Capsules';
+export const ATOR = 'Atorvastatin 20mg Film-Coated Tablets';

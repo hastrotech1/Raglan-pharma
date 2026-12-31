@@ -1,289 +1,111 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { permissionsForRoles } from '@/src/app/config/permissions';
 import { ROLE_BY_CODE } from '@/src/app/config/roles';
-import { ROLE_PERMISSION_MATRIX } from '@/src/mock/data/seed';
-import { loadMockState } from '@/src/mock/store/mockDb';
-import { adminService, resetDemoDatabase } from '@/src/services';
+import { readStored, writeStored } from '@/src/lib/storage';
+import { sessionService } from '@/src/services';
 import type { PermissionCode, RoleCode, UserPreferences, UserRecord } from '@/src/types/domain';
 
-export const DEFAULT_USER_PREFERENCES: UserPreferences = {
+/** Which demo user was chosen last. A user id, not a credential. */
+const USER_KEY = 'raglan-oms-demo-user';
+const PREFERENCES_KEY = 'raglan-oms-demo-preferences';
+
+export const DEFAULT_PREFERENCES: UserPreferences = {
   tableDensity: 'comfortable',
   defaultOrderPageSize: 15,
   defaultLandingRoute: '/',
-  dateFormat: 'UK_24H',
   confirmBeforeSubmit: true,
-  emailDigest: 'DAILY',
-  inAppAlerts: {
-    orderStatus: true,
-    creditDecisions: true,
-    warehouseEscalations: true,
-    invoiceExceptions: true,
-  },
 };
 
-const REMEMBERED_USER_KEY = 'raglan_oms_remembered_user_id';
-const USER_PREFS_STORAGE_KEY = 'raglan_oms_user_prefs_v1';
-const DEFAULT_DETECTED_USER_ID = 'u-daniel-1';
-
-interface ProfilePatch {
-  displayName: string;
-  phone?: string;
-  jobTitle?: string;
-  department?: string;
-  branch?: string;
+interface DemoSession {
+  usersQuery: UseQueryResult<UserRecord[]>;
+  activeUser: UserRecord | null;
+  preferences: UserPreferences;
+  updatePreferences: (patch: Partial<UserPreferences>) => void;
+  switchUser: (userId: string) => Promise<UserRecord>;
+  /** Becomes the first active demo user who holds this role. */
+  switchRole: (role: RoleCode) => Promise<UserRecord>;
+  endSession: () => void;
+  resetDemoData: () => Promise<void>;
 }
 
-interface SessionContextValue {
-  isAuthenticated: boolean;
-  activeRole: RoleCode;
-  activeUser: UserRecord;
-  availableUsers: UserRecord[];
-  permissions: Set<PermissionCode>;
-  userPreferences: UserPreferences;
-  hasPermission: (perm: PermissionCode) => boolean;
-  signInWithUserId: (userId: string) => Promise<UserRecord>;
-  signInWithEmail: (email: string, password: string) => Promise<UserRecord>;
-  signOut: () => void;
-  switchRole: (role: RoleCode) => void;
-  switchAccount: (userId: string) => void;
-  updateOwnProfile: (patch: ProfilePatch) => Promise<UserRecord>;
-  updateUserPreferences: (patch: Partial<UserPreferences>) => void;
-  resetUserPreferences: () => void;
-  restoreDefaultDataset: () => void;
-  refreshUsers: () => void;
-}
+const SessionContext = createContext<DemoSession | null>(null);
 
-const SessionContext = createContext<SessionContextValue | null>(null);
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const usersQuery = useQuery({ queryKey: ['demo-users'], queryFn: () => sessionService.getDemoUsers() });
+  const [userId, setUserId] = useState<string | null>(() => readStored<string | null>(USER_KEY, null));
+  const [preferences, setPreferences] = useState<UserPreferences>(() => ({
+    ...DEFAULT_PREFERENCES,
+    ...readStored<Partial<UserPreferences>>(PREFERENCES_KEY, {}),
+  }));
 
-function loadStoredPreferences(): UserPreferences {
-  try {
-    const raw = window.localStorage.getItem(USER_PREFS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<UserPreferences>;
-      return {
-        ...DEFAULT_USER_PREFERENCES,
-        ...parsed,
-        inAppAlerts: {
-          ...DEFAULT_USER_PREFERENCES.inAppAlerts,
-          ...(typeof parsed.inAppAlerts === 'object' && parsed.inAppAlerts
-            ? parsed.inAppAlerts
-            : {}),
-        },
-        emailDigest:
-          parsed.emailDigest === 'REALTIME' ||
-          parsed.emailDigest === 'DAILY' ||
-          parsed.emailDigest === 'OFF'
-            ? parsed.emailDigest
-            : DEFAULT_USER_PREFERENCES.emailDigest,
-      };
-    }
-  } catch {
-    // Ignore storage read errors
-  }
-  return DEFAULT_USER_PREFERENCES;
-}
+  const activeUser = usersQuery.data?.find((u) => u.id === userId && u.status === 'ACTIVE') ?? null;
 
-function getInitialDetectedUserId(users: UserRecord[]): string {
-  try {
-    const saved = window.localStorage.getItem(REMEMBERED_USER_KEY);
-    if (saved && users.some((u) => u.id === saved && u.status === 'ACTIVE')) {
-      return saved;
-    }
-  } catch {
-    // Ignore storage read errors
-  }
-  if (users.some((u) => u.id === DEFAULT_DETECTED_USER_ID && u.status === 'ACTIVE')) {
-    return DEFAULT_DETECTED_USER_ID;
-  }
-  return users.find((u) => u.status === 'ACTIVE')?.id ?? users[0]?.id ?? DEFAULT_DETECTED_USER_ID;
-}
-
-export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const [users, setUsers] = useState<UserRecord[]>(() => [...loadMockState().users]);
-  const [activeUserId, setActiveUserId] = useState<string>(() =>
-    getInitialDetectedUserId(loadMockState().users),
-  );
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [userPreferences, setUserPreferences] = useState<UserPreferences>(loadStoredPreferences);
-
-  const refreshUsers = useCallback(() => {
-    setUsers([...loadMockState().users]);
+  const chooseUser = useCallback((id: string | null) => {
+    setUserId(id);
+    writeStored(USER_KEY, id);
   }, []);
 
-  const activeUser = useMemo(
-    () =>
-      users.find((u) => u.id === activeUserId && u.status === 'ACTIVE') ??
-      users.find((u) => u.status === 'ACTIVE') ??
-      users[0],
-    [users, activeUserId],
-  );
-
-  const activeRole: RoleCode = activeUser?.roles[0] ?? 'SALESMAN';
-
-  const permissions = useMemo(() => {
-    const set = new Set<PermissionCode>();
-    for (const r of activeUser?.roles ?? []) {
-      for (const p of ROLE_PERMISSION_MATRIX[r] ?? []) {
-        set.add(p);
-      }
-    }
-    return set;
-  }, [activeUser]);
-
-  const hasPermission = useCallback(
-    (perm: PermissionCode) => permissions.has(perm),
-    [permissions],
-  );
-
-  const persistRememberedUser = useCallback((userId: string) => {
-    try {
-      window.localStorage.setItem(REMEMBERED_USER_KEY, userId);
-    } catch {
-      // Ignore storage write errors
-    }
-  }, []);
-
-  const signInWithUserId = useCallback(
-    async (userId: string): Promise<UserRecord> => {
-      const updated = await adminService.recordLogin(userId);
-      setUsers([...loadMockState().users]);
-      setActiveUserId(updated.id);
-      setIsAuthenticated(true);
-      persistRememberedUser(updated.id);
-      return updated;
+  const switchUser = useCallback(
+    async (id: string) => {
+      const user = await sessionService.startSession(id);
+      await queryClient.invalidateQueries({ queryKey: ['demo-users'] });
+      chooseUser(user.id);
+      return user;
     },
-    [persistRememberedUser],
-  );
-
-  const signInWithEmail = useCallback(
-    async (email: string, password: string): Promise<UserRecord> => {
-      const normalised = email.trim().toLowerCase();
-      if (!normalised || password.trim().length < 6) {
-        throw new Error('Please enter a valid corporate email and password (minimum 6 characters).');
-      }
-      const currentUsers = loadMockState().users;
-      const match = currentUsers.find((u) => u.email.toLowerCase() === normalised);
-      if (!match) {
-        throw new Error('No corporate account matches that email address.');
-      }
-      if (match.status !== 'ACTIVE') {
-        throw new Error('This account is currently deactivated. Contact your System Administrator.');
-      }
-      return signInWithUserId(match.id);
-    },
-    [signInWithUserId],
-  );
-
-  const signOut = useCallback(() => {
-    setIsAuthenticated(false);
-  }, []);
-
-  const switchAccount = useCallback(
-    (userId: string) => {
-      const state = loadMockState();
-      const target = state.users.find((u) => u.id === userId && u.status === 'ACTIVE');
-      if (!target) return;
-      setActiveUserId(target.id);
-      persistRememberedUser(target.id);
-      void adminService.recordLogin(target.id).then(() => {
-        setUsers([...loadMockState().users]);
-      });
-    },
-    [persistRememberedUser],
+    [chooseUser, queryClient],
   );
 
   const switchRole = useCallback(
-    (role: RoleCode) => {
-      const state = loadMockState();
-      const def = ROLE_BY_CODE[role];
-      const match =
-        state.users.find((u) => u.id === def.defaultUserId && u.status === 'ACTIVE') ??
-        state.users.find((u) => u.roles.includes(role) && u.status === 'ACTIVE');
-      if (match) {
-        switchAccount(match.id);
-      }
+    async (role: RoleCode) => {
+      const candidates = (await sessionService.getDemoUsers()).filter((u) => u.status === 'ACTIVE' && u.roles[0] === role);
+      const user = candidates.find((u) => u.id === ROLE_BY_CODE[role].defaultUserId) ?? candidates[0];
+      if (!user) throw new Error(`No active demo user has the ${ROLE_BY_CODE[role].label} role. Reset the demo data to bring one back.`);
+      return switchUser(user.id);
     },
-    [switchAccount],
+    [switchUser],
   );
 
-  const updateOwnProfile = useCallback(
-    async (patch: ProfilePatch): Promise<UserRecord> => {
-      const updated = await adminService.updateOwnProfile(activeUser.id, patch);
-      setUsers([...loadMockState().users]);
-      return updated;
-    },
-    [activeUser?.id],
-  );
+  const endSession = useCallback(() => chooseUser(null), [chooseUser]);
 
-  const updateUserPreferences = useCallback((patch: Partial<UserPreferences>) => {
-    setUserPreferences((prev) => {
-      const next = { ...prev, ...patch };
-      try {
-        window.localStorage.setItem(USER_PREFS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage write errors
-      }
+  const resetDemoData = useCallback(async () => {
+    await sessionService.resetDemoData();
+    await queryClient.resetQueries();
+  }, [queryClient]);
+
+  const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {
+    setPreferences((previous) => {
+      const next = { ...previous, ...patch };
+      writeStored(PREFERENCES_KEY, next);
       return next;
     });
   }, []);
 
-  const resetUserPreferences = useCallback(() => {
-    setUserPreferences(DEFAULT_USER_PREFERENCES);
-    try {
-      window.localStorage.setItem(
-        USER_PREFS_STORAGE_KEY,
-        JSON.stringify(DEFAULT_USER_PREFERENCES),
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, []);
-
-  const restoreDefaultDataset = useCallback(() => {
-    resetDemoDatabase();
-    const freshUsers = [...loadMockState().users];
-    setUsers(freshUsers);
-    const nextId = freshUsers.some((u) => u.id === activeUserId && u.status === 'ACTIVE')
-      ? activeUserId
-      : DEFAULT_DETECTED_USER_ID;
-    setActiveUserId(nextId);
-    persistRememberedUser(nextId);
-  }, [activeUserId, persistRememberedUser]);
-
-  useEffect(() => {
-    setUsers([...loadMockState().users]);
-  }, [activeUserId]);
-
-  return (
-    <SessionContext.Provider
-      value={{
-        isAuthenticated,
-        activeRole,
-        activeUser,
-        availableUsers: users,
-        permissions,
-        userPreferences,
-        hasPermission,
-        signInWithUserId,
-        signInWithEmail,
-        signOut,
-        switchRole,
-        switchAccount,
-        updateOwnProfile,
-        updateUserPreferences,
-        resetUserPreferences,
-        restoreDefaultDataset,
-        refreshUsers,
-      }}
-    >
-      {children}
-    </SessionContext.Provider>
+  const value = useMemo(
+    () => ({ usersQuery, activeUser, preferences, updatePreferences, switchUser, switchRole, endSession, resetDemoData }),
+    [usersQuery, activeUser, preferences, updatePreferences, switchUser, switchRole, endSession, resetDemoData],
   );
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
-export function useSession(): SessionContextValue {
-  const ctx = useContext(SessionContext);
-  if (!ctx) {
-    throw new Error('useSession must be used inside SessionProvider');
-  }
-  return ctx;
+/** For the start page and the route guard, where no demo user may be chosen yet. */
+export function useDemoSession(): DemoSession {
+  const session = useContext(SessionContext);
+  if (!session) throw new Error('useDemoSession must be used inside SessionProvider.');
+  return session;
+}
+
+/** For pages behind the route guard, where there is always a demo user. */
+export function useSession() {
+  const { activeUser, ...session } = useDemoSession();
+  if (!activeUser) throw new Error('useSession must be used behind the route guard.');
+  const permissions = useMemo(() => permissionsForRoles(activeUser.roles), [activeUser.roles]);
+  return {
+    ...session,
+    activeUser,
+    activeRole: activeUser.roles[0],
+    /** Decides what to show. It protects nothing: the real API must check every request itself. */
+    hasPermission: (permission: PermissionCode) => permissions.has(permission),
+  };
 }

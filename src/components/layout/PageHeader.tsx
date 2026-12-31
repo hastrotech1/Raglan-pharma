@@ -1,4 +1,4 @@
-import React from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 
@@ -8,51 +8,53 @@ export interface BreadcrumbItem {
 }
 
 export function PageHeader({
-  breadcrumbs,
+  breadcrumbs = [],
   title,
   description,
   actions,
 }: {
   breadcrumbs?: BreadcrumbItem[];
   title: string;
-  description?: string;
-  actions?: React.ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
 }) {
+  useEffect(() => {
+    document.title = `${title} | Raglan OMS demo`;
+  }, [title]);
+
   return (
-    <div className="mb-6 border-b border-slate-200 pb-4">
-      {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1.5 text-xs text-slate-600">
-          <Link to="/" className="hover:text-[#15803D] transition-colors">
-            Raglan OMS
-          </Link>
-          {breadcrumbs.map((crumb, idx) => (
-            <React.Fragment key={`${crumb.label}-${idx}`}>
-              <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              {crumb.to ? (
-                <Link to={crumb.to} className="hover:text-[#15803D] transition-colors">
-                  {crumb.label}
-                </Link>
-              ) : (
-                <span className="font-semibold text-[#111827]" aria-current="page">
-                  {crumb.label}
-                </span>
-              )}
-            </React.Fragment>
-          ))}
+    <div className="mb-6">
+      {breadcrumbs.length > 0 && (
+        <nav aria-label="Breadcrumb" className="mb-2 no-print">
+          <ol className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+            <li>
+              <Link to="/" className="inline-block py-1 hover:text-brand hover:underline">
+                Dashboard
+              </Link>
+            </li>
+            {breadcrumbs.map((crumb) => (
+              <li key={crumb.label} className="flex items-center gap-1.5">
+                <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                {crumb.to ? (
+                  <Link to={crumb.to} className="inline-block py-1 hover:text-brand hover:underline">
+                    {crumb.label}
+                  </Link>
+                ) : (
+                  <span className="font-semibold text-ink" aria-current="page">
+                    {crumb.label}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
         </nav>
       )}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827]">
-            {title}
-          </h1>
-          {description && (
-            <p className="mt-1 text-sm text-slate-600 max-w-3xl">{description}</p>
-          )}
+          <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">{title}</h1>
+          {description && <div className="mt-1 max-w-3xl text-sm text-slate-600">{description}</div>}
         </div>
-        {actions && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>
-        )}
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 no-print">{actions}</div>}
       </div>
     </div>
   );

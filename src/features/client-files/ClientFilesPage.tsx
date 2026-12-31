@@ -1,311 +1,189 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderCheck, CheckCircle2 } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
 import { useSession } from '@/src/app/providers/SessionContext';
-import { useToast } from '@/src/app/providers/AppProviders';
-import { clientFileService } from '@/src/services';
+import { Notice } from '@/src/components/feedback/Notice';
+import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
+import { FormField } from '@/src/components/forms/FormField';
 import { PageHeader } from '@/src/components/layout/PageHeader';
-import { StatusBadge } from '@/src/components/shared/StatusBadge';
-import { EmptyState, ErrorState } from '@/src/components/shared/StateDisplays';
+import { Section } from '@/src/components/layout/Section';
+import { DecisionNote } from '@/src/components/shared/DecisionNote';
+import { QueueRow } from '@/src/components/shared/QueueRow';
+import { DataTable } from '@/src/components/tables/DataTable';
 import { Button } from '@/src/components/ui/Button';
-import { Dialog, DialogClose, DialogContent } from '@/src/components/ui/Dialog';
-import { FieldError, Input, Label, Textarea } from '@/src/components/ui/FormControls';
-import { Skeleton } from '@/src/components/ui/Skeleton';
+import { Dialog, DialogContent } from '@/src/components/ui/Dialog';
+import { Input, Textarea } from '@/src/components/ui/FormControls';
+import { Tabs, TabsList, TabsPanel, TabsTrigger } from '@/src/components/ui/Tabs';
+import { useAction } from '@/src/hooks/useAction';
+import { useSelectedOrder } from '@/src/hooks/useSelectedOrder';
+import { useTab } from '@/src/hooks/useTab';
 import { formatDateTime } from '@/src/lib/utils';
-import type { ClientFile } from '@/src/types/domain';
+import { clientFileService } from '@/src/services';
+import type { ClientFile, ClientFileData } from '@/src/types/domain';
 
-export default function ClientFilesPage() {
+const schema = z.object({
+  tradingName: z.string().trim().min(1, 'Enter the trading name.'),
+  premisesRegRef: z.string(),
+  primaryContactName: z.string(),
+  primaryContactEmail: z.string(),
+  primaryContactPhone: z.string(),
+  billingAddressLine1: z.string().trim().min(1, 'Enter the first line of the billing address.'),
+  billingCity: z.string(),
+  billingPostcode: z.string().trim().min(1, 'Enter the billing postcode.'),
+  accountReferenceNotes: z.string(),
+  verifiedChecklistConfirmed: z.boolean().refine(Boolean, 'Tick the box to complete the file.'),
+}) satisfies z.ZodType<ClientFileData>;
+
+function ClientFileForm({ orderId, file, onDone }: { orderId: string; file: ClientFile; onDone: () => void }) {
   const { activeUser } = useSession();
-  const { pushToast } = useToast();
-  const queryClient = useQueryClient();
-
-  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
-  const [formData, setFormData] = useState<ClientFile['data'] | null>(null);
-  const [formError, setFormError] = useState('');
-
-  const pendingQ = useQuery({
-    queryKey: ['pending-client-files', activeUser.id],
-    queryFn: () => clientFileService.getPendingClientFiles(activeUser.id),
+  const { register, handleSubmit, getValues, formState } = useForm<ClientFileData>({ resolver: zodResolver(schema), defaultValues: file.data });
+  const { errors } = formState;
+  const save = useAction({
+    run: (data: ClientFileData) => clientFileService.saveClientFileProgress(activeUser.id, orderId, data),
+    success: () => ({ title: 'Client file saved', description: 'The order still waits.' }),
+    onSuccess: onDone,
   });
-  const allFilesQ = useQuery({
-    queryKey: ['all-client-files', activeUser.id],
-    queryFn: () => clientFileService.getAllClientFiles(activeUser.id),
+  const complete = useAction({
+    run: (data: ClientFileData) => clientFileService.completeClientFile(activeUser.id, orderId, data),
+    success: (order) => ({ title: `${order.reference} released`, description: `${order.clientName} is now an active client, account ${order.clientAccountNumber}.` }),
+    failureTitle: 'Client file not completed',
+    onSuccess: onDone,
   });
-
-  const saveProgressMutation = useMutation({
-    mutationFn: () => clientFileService.saveClientFileProgress(activeUser.id, editingOrderId!, formData!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['pending-client-files'] });
-      queryClient.invalidateQueries({ queryKey: ['all-client-files'] });
-      pushToast({ variant: 'info', title: 'Client file progress saved', description: 'Order remains held awaiting client file completion.' });
-    },
-  });
-
-  const completeMutation = useMutation({
-    mutationFn: () => {
-      if (!formData?.tradingName.trim() || !formData.billingAddressLine1.trim() || !formData.billingPostcode.trim()) {
-        setFormError('Trading name, billing address line 1, and postcode are required.');
-        return Promise.reject(new Error('Missing required fields'));
-      }
-      if (!formData.verifiedChecklistConfirmed) {
-        setFormError('Confirm the client-file verification checkbox before releasing.');
-        return Promise.reject(new Error('Verification required'));
-      }
-      setFormError('');
-      return clientFileService.completeClientFile(activeUser.id, editingOrderId!, formData);
-    },
-    onSuccess: (releasedOrder) => {
-      queryClient.invalidateQueries({ queryKey: ['pending-client-files'] });
-      queryClient.invalidateQueries({ queryKey: ['all-client-files'] });
-      queryClient.invalidateQueries({ queryKey: ['orders'] });
-      queryClient.invalidateQueries({ queryKey: ['notifications'] });
-      setEditingOrderId(null);
-      setFormData(null);
-      pushToast({
-        variant: 'success',
-        title: `Client Activated & ${releasedOrder.reference} Released`,
-        description: `Account ${releasedOrder.clientAccountNumber} assigned; pick list generated for warehouse.`,
-      });
-    },
-  });
-
-  const pending = pendingQ.data ?? [];
-  const allFiles = allFilesQ.data ?? [];
+  const busy = save.isPending || complete.isPending;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        breadcrumbs={[{ label: 'Client Files' }]}
-        title="Sales Ledger Client Files"
-        description="Complete approved new-client records to activate accounts and release orders to the warehouse."
-      />
-
-      <section className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
-          <FolderCheck className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
-          <h2 className="text-sm font-bold text-[#111827]">
-            Client Files Awaiting Completion ({pending.length})
-          </h2>
+    <form noValidate onSubmit={(event) => void handleSubmit((data) => complete.mutate(data))(event)} className="grid gap-4 sm:grid-cols-2">
+      <Notice className="sm:col-span-2">These details were copied from the first order. The fields are illustrative.</Notice>
+      <FormField label="Trading name" required error={errors.tradingName?.message} className="sm:col-span-2">
+        {(control) => <Input {...control} {...register('tradingName')} />}
+      </FormField>
+      <FormField label="Contact name">{(control) => <Input {...control} {...register('primaryContactName')} />}</FormField>
+      <FormField label="Contact phone">{(control) => <Input {...control} type="tel" {...register('primaryContactPhone')} />}</FormField>
+      <FormField label="Contact email">{(control) => <Input {...control} type="email" {...register('primaryContactEmail')} />}</FormField>
+      <FormField label="Identifying reference" hint="Undecided (OD-14).">
+        {(control) => <Input {...control} {...register('premisesRegRef')} />}
+      </FormField>
+      <FormField label="Billing address line 1" required error={errors.billingAddressLine1?.message} className="sm:col-span-2">
+        {(control) => <Input {...control} {...register('billingAddressLine1')} />}
+      </FormField>
+      <FormField label="Billing town or city">{(control) => <Input {...control} {...register('billingCity')} />}</FormField>
+      <FormField label="Billing postcode" required error={errors.billingPostcode?.message}>
+        {(control) => <Input {...control} {...register('billingPostcode')} />}
+      </FormField>
+      <FormField label="Notes" className="sm:col-span-2">
+        {(control) => <Textarea {...control} {...register('accountReferenceNotes')} />}
+      </FormField>
+      <div className="rounded-md border border-slate-300 p-3.5 sm:col-span-2">
+        <label className="flex cursor-pointer items-start gap-3 text-sm font-semibold">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-5 w-5 accent-brand"
+            aria-invalid={Boolean(errors.verifiedChecklistConfirmed)}
+            aria-describedby="confirm-note"
+            {...register('verifiedChecklistConfirmed')}
+          />
+          The client file is complete (simulated)
+        </label>
+        <div id="confirm-note" className="mt-1.5 pl-8">
+          {errors.verifiedChecklistConfirmed && <p className="text-xs font-semibold text-danger">{errors.verifiedChecklistConfirmed.message}</p>}
+          <DecisionNote id="OD-24" />
         </div>
+      </div>
+      <div className="flex flex-wrap justify-end gap-3 sm:col-span-2">
+        <Button variant="secondary" disabled={busy} onClick={() => save.mutate(getValues())}>
+          Save for later
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {complete.isPending ? 'Completing…' : 'Complete file and release order'}
+        </Button>
+      </div>
+    </form>
+  );
+}
 
-        {pendingQ.isLoading ? (
-          <div className="p-5"><Skeleton className="h-36 w-full" /></div>
-        ) : pendingQ.error ? (
-          <div className="p-5"><ErrorState error={pendingQ.error} /></div>
-        ) : pending.length === 0 ? (
-          <div className="p-6">
-            <EmptyState
-              title="No incomplete client files"
-              description="When Credit Control approves a new-client order, a pre-populated client file task appears here."
-            />
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-200">
-            {pending.map(({ order, client, clientFile, creditAssessment }) => (
-              <div key={clientFile.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-[#111827]">{client.name}</span>
-                    <StatusBadge status={order.status} statusDetail={order.statusDetail} showDetail />
-                  </div>
-                  <p className="text-xs text-slate-600">
-                    Order <Link to={`/orders/${order.id}`} className="font-mono font-bold text-[#15803D] hover:underline">{order.reference}</Link> · Credit approved by {creditAssessment.decidedByName} on {formatDateTime(creditAssessment.decidedAt)}
+function Waiting() {
+  const { activeUser } = useSession();
+  const [selectedId, select] = useSelectedOrder();
+  const files = useQuery({ queryKey: ['pending-files', activeUser.id], queryFn: () => clientFileService.getPendingClientFiles(activeUser.id) });
+  const selected = files.data?.find((f) => f.order.id === selectedId);
+  return (
+    <Section title="Files to complete" description="The order is released only when credit is approved and the client file is complete." flush>
+      <QueryView query={files}>
+        {(items) =>
+          items.length === 0 ? (
+            <EmptyState title="No files waiting" description="A simulated credit approval creates one." />
+          ) : (
+            <ul className="divide-y divide-slate-200">
+              {items.map(({ order, creditAssessment }) => (
+                <QueueRow key={order.id} order={order} action={<Button onClick={() => select(order.id)}>Open file</Button>}>
+                  <p>Credit approved (simulated). The client file is the last step before release.</p>
+                  <p className="text-xs">
+                    Approved by {creditAssessment.decidedByName}, {formatDateTime(creditAssessment.decidedAt)}
                   </p>
-                </div>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setEditingOrderId(order.id);
-                    setFormData({ ...clientFile.data });
-                    setFormError('');
-                  }}
-                >
-                  Open &amp; Complete File
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Client Records Archive */}
-      <section className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200">
-          <h2 className="text-sm font-bold text-[#111827]">New-Client File Records ({allFiles.length})</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
-                <th className="px-4 py-3">Client Name</th>
-                <th className="px-4 py-3">Account #</th>
-                <th className="px-4 py-3">File Status</th>
-                <th className="px-4 py-3">Completed By</th>
-                <th className="px-4 py-3">Updated</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {allFiles.map(({ client, clientFile }) => (
-                <tr key={clientFile.id}>
-                  <td className="px-4 py-3 font-semibold text-[#111827]">{client.name}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{client.accountNumber ?? 'Pending'}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex rounded border px-2 py-0.5 text-xs font-semibold ${
-                        clientFile.status === 'COMPLETE'
-                          ? 'bg-[#DCFCE7] text-[#166534] border-green-300'
-                          : 'bg-amber-50 text-amber-900 border-amber-300'
-                      }`}
-                    >
-                      {clientFile.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-700">{clientFile.completedByName ?? '—'}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-600 tabular-nums">
-                    {formatDateTime(clientFile.completedAt ?? clientFile.updatedAt)}
-                  </td>
-                </tr>
+                </QueueRow>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Complete Client File Modal */}
-      <Dialog
-        open={Boolean(editingOrderId && formData)}
-        onOpenChange={(o) => {
-          if (!o) {
-            setEditingOrderId(null);
-            setFormData(null);
-          }
-        }}
-      >
-        <DialogContent
-          mode="drawer"
-          title="Complete New Client File"
-          description="Pre-populated from the submitted order. Completing promotes the client to ACTIVE and releases the order."
-        >
-          {formData && (
-            <div className="space-y-4">
-              {formError && <FieldError message={formError} />}
-              <div>
-                <Label htmlFor="cf-trading" required>Trading Name</Label>
-                <Input
-                  id="cf-trading"
-                  value={formData.tradingName}
-                  onChange={(e) => setFormData({ ...formData, tradingName: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label htmlFor="cf-ref">Premises Registration Ref</Label>
-                <Input
-                  id="cf-ref"
-                  value={formData.premisesRegRef}
-                  onChange={(e) => setFormData({ ...formData, premisesRegRef: e.target.value })}
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <Label htmlFor="cf-contact">Primary Contact</Label>
-                  <Input
-                    id="cf-contact"
-                    value={formData.primaryContactName}
-                    onChange={(e) => setFormData({ ...formData, primaryContactName: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="cf-phone">Phone</Label>
-                  <Input
-                    id="cf-phone"
-                    value={formData.primaryContactPhone}
-                    onChange={(e) => setFormData({ ...formData, primaryContactPhone: e.target.value })}
-                  />
-                </div>
-              </div>
-              <div>
-                <Label htmlFor="cf-email">Accounts Email</Label>
-                <Input
-                  id="cf-email"
-                  type="email"
-                  value={formData.primaryContactEmail}
-                  onChange={(e) => setFormData({ ...formData, primaryContactEmail: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label htmlFor="cf-addr" required>Billing Address Line 1</Label>
-                <Input
-                  id="cf-addr"
-                  value={formData.billingAddressLine1}
-                  onChange={(e) => setFormData({ ...formData, billingAddressLine1: e.target.value })}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label htmlFor="cf-city">City</Label>
-                  <Input
-                    id="cf-city"
-                    value={formData.billingCity}
-                    onChange={(e) => setFormData({ ...formData, billingCity: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="cf-pc" required>Postcode</Label>
-                  <Input
-                    id="cf-pc"
-                    value={formData.billingPostcode}
-                    onChange={(e) => setFormData({ ...formData, billingPostcode: e.target.value })}
-                  />
-                </div>
-              </div>
-              <div>
-                <Label htmlFor="cf-notes">Ledger Notes</Label>
-                <Textarea
-                  id="cf-notes"
-                  value={formData.accountReferenceNotes}
-                  onChange={(e) => setFormData({ ...formData, accountReferenceNotes: e.target.value })}
-                />
-              </div>
-
-              <label className="flex items-start gap-2.5 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formData.verifiedChecklistConfirmed}
-                  onChange={(e) =>
-                    setFormData({ ...formData, verifiedChecklistConfirmed: e.target.checked })
-                  }
-                  className="mt-0.5 h-4 w-4 accent-[#15803D]"
-                />
-                <span>
-                  I confirm Sales Ledger account setup and verification checks are complete.
-                </span>
-              </label>
-
-              <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-slate-200">
-                <DialogClose asChild>
-                  <Button variant="secondary">Cancel</Button>
-                </DialogClose>
-                <Button
-                  variant="secondary"
-                  disabled={saveProgressMutation.isPending}
-                  onClick={() => saveProgressMutation.mutate()}
-                >
-                  Save Progress
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={completeMutation.isPending}
-                  onClick={() => completeMutation.mutate()}
-                >
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  Complete File &amp; Release Order
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
+            </ul>
+          )
+        }
+      </QueryView>
+      <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && select(null)}>
+        {selected && (
+          <DialogContent mode="drawer" title={selected.client.name} description={`Client file for ${selected.order.reference}`}>
+            <ClientFileForm orderId={selected.order.id} file={selected.clientFile} onDone={() => select(null)} />
+          </DialogContent>
+        )}
       </Dialog>
-    </div>
+    </Section>
+  );
+}
+
+function AllFiles() {
+  const { activeUser } = useSession();
+  const files = useQuery({ queryKey: ['client-files', activeUser.id], queryFn: () => clientFileService.getAllClientFiles(activeUser.id) });
+  return (
+    <Section title="All client files" flush>
+      <QueryView query={files}>
+        {(items) =>
+          items.length === 0 ? (
+            <EmptyState title="No client files yet" />
+          ) : (
+            <DataTable
+              caption="All client files"
+              rows={items}
+              rowKey={(i) => i.clientFile.id}
+              columns={[
+                { header: 'Client', rowHeader: true, cell: (i) => i.client.name },
+                { header: 'Account', hideBelow: 'sm', cell: (i) => i.client.accountNumber ?? 'None yet' },
+                { header: 'File', cell: (i) => (i.clientFile.status === 'COMPLETE' ? 'Complete' : 'In progress') },
+                { header: 'Completed by', cell: (i) => i.clientFile.completedByName ?? 'Not yet' },
+                { header: 'Updated', hideBelow: 'md', cell: (i) => formatDateTime(i.clientFile.updatedAt) },
+              ]}
+            />
+          )
+        }
+      </QueryView>
+    </Section>
+  );
+}
+
+export default function ClientFilesPage() {
+  const tab = useTab(['waiting', 'all']);
+  return (
+    <>
+      <PageHeader breadcrumbs={[{ label: 'Client files' }]} title="Client files" />
+      <Tabs {...tab}>
+        <TabsList aria-label="Client files">
+          <TabsTrigger value="waiting">To complete</TabsTrigger>
+          <TabsTrigger value="all">All files</TabsTrigger>
+        </TabsList>
+        <TabsPanel value="waiting">
+          <Waiting />
+        </TabsPanel>
+        <TabsPanel value="all">
+          <AllFiles />
+        </TabsPanel>
+      </Tabs>
+    </>
   );
 }
