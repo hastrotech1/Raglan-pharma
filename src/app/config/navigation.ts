@@ -1,177 +1,64 @@
-import type { PermissionCode, RoleCode } from '@/src/types/domain';
+import {
+  BarChart3,
+  Bell,
+  BookOpen,
+  Building2,
+  CheckSquare,
+  ClipboardList,
+  FileText,
+  FolderCheck,
+  LayoutDashboard,
+  PackageCheck,
+  Pill,
+  PlusSquare,
+  Scale,
+  Settings,
+  ShieldAlert,
+  SlidersHorizontal,
+  Truck,
+  User,
+  type LucideIcon,
+} from 'lucide-react';
+import { matchPath } from 'react-router-dom';
+import { ROLE_DEFINITIONS } from '@/src/app/config/roles';
+import type { RoleCode } from '@/src/types/domain';
 
-export interface NavItemConfig {
-  id: string;
+export interface NavItem {
   label: string;
   path: string;
-  iconName:
-    | 'LayoutDashboard'
-    | 'ClipboardList'
-    | 'PlusSquare'
-    | 'Building2'
-    | 'ShieldAlert'
-    | 'Scale'
-    | 'FolderCheck'
-    | 'PackageCheck'
-    | 'CheckSquare'
-    | 'Truck'
-    | 'FileText'
-    | 'BarChart3'
-    | 'Settings'
-    | 'SlidersHorizontal'
-    | 'User'
-    | 'Bell';
-  allowedRoles: RoleCode[];
-  requiredPermission?: PermissionCode;
-  section: 'primary' | 'operations' | 'governance';
+  icon: LucideIcon;
+  roles: readonly RoleCode[];
+  group: 'Work' | 'Records' | 'More';
 }
 
-const ALL_ROLES: RoleCode[] = [
-  'SALESMAN',
-  'SALES_ADMIN',
-  'CREDIT_CONTROL',
-  'SALES_LEDGER',
-  'WAREHOUSE_TEAM',
-  'WAREHOUSE_SUPERVISOR',
-  'MANAGER',
-  'SYSTEM_ADMIN',
+const EVERYONE = ROLE_DEFINITIONS.map((r) => r.code);
+
+/** The menu and the route guard both read this list, so a hidden page is also a refused page. */
+export const NAV_ITEMS: NavItem[] = [
+  { label: 'Dashboard', path: '/', icon: LayoutDashboard, roles: EVERYONE, group: 'Work' },
+  { label: 'New order', path: '/orders/new', icon: PlusSquare, roles: ['SALESMAN', 'SALES_ADMIN'], group: 'Work' },
+  { label: 'Review queue', path: '/sales-admin', icon: ShieldAlert, roles: ['SALES_ADMIN'], group: 'Work' },
+  { label: 'Credit applications', path: '/credit', icon: Scale, roles: ['CREDIT_CONTROL'], group: 'Work' },
+  { label: 'Client files', path: '/client-files', icon: FolderCheck, roles: ['SALES_LEDGER'], group: 'Work' },
+  { label: 'Picking', path: '/warehouse/pick', icon: PackageCheck, roles: ['WAREHOUSE_TEAM'], group: 'Work' },
+  { label: 'Dispatch', path: '/warehouse/dispatch', icon: Truck, roles: ['WAREHOUSE_TEAM'], group: 'Work' },
+  { label: 'Supervisor checks', path: '/warehouse/check', icon: CheckSquare, roles: ['WAREHOUSE_SUPERVISOR'], group: 'Work' },
+  { label: 'Invoices', path: '/invoices', icon: FileText, roles: ['SALES_LEDGER', 'MANAGER'], group: 'Work' },
+  { label: 'Reports', path: '/reports', icon: BarChart3, roles: ['MANAGER'], group: 'Work' },
+  { label: 'Administration', path: '/admin', icon: Settings, roles: ['SYSTEM_ADMIN'], group: 'Work' },
+  { label: 'Orders', path: '/orders', icon: ClipboardList, roles: EVERYONE.filter((r) => r !== 'SYSTEM_ADMIN'), group: 'Records' },
+  { label: 'Clients', path: '/clients', icon: Building2, roles: ['SALESMAN', 'SALES_ADMIN', 'CREDIT_CONTROL', 'SALES_LEDGER', 'MANAGER'], group: 'Records' },
+  { label: 'Products', path: '/products', icon: Pill, roles: EVERYONE.filter((r) => r !== 'CREDIT_CONTROL'), group: 'Records' },
+  { label: 'Notifications', path: '/notifications', icon: Bell, roles: EVERYONE, group: 'More' },
+  { label: 'Profile', path: '/profile', icon: User, roles: EVERYONE, group: 'More' },
+  { label: 'Preferences', path: '/settings', icon: SlidersHorizontal, roles: EVERYONE, group: 'More' },
+  { label: 'Demo guide', path: '/demo-guide', icon: BookOpen, roles: EVERYONE, group: 'More' },
 ];
 
-export const NAV_ITEMS: NavItemConfig[] = [
-  {
-    id: 'dashboard',
-    label: 'Dashboard',
-    path: '/',
-    iconName: 'LayoutDashboard',
-    allowedRoles: ALL_ROLES,
-    section: 'primary',
-  },
-  {
-    id: 'new-order',
-    label: 'New Order',
-    path: '/orders/new',
-    iconName: 'PlusSquare',
-    allowedRoles: ['SALESMAN', 'SALES_ADMIN'],
-    section: 'primary',
-  },
-  {
-    id: 'orders',
-    label: 'Orders',
-    path: '/orders',
-    iconName: 'ClipboardList',
-    allowedRoles: [
-      'SALESMAN',
-      'SALES_ADMIN',
-      'CREDIT_CONTROL',
-      'SALES_LEDGER',
-      'WAREHOUSE_TEAM',
-      'WAREHOUSE_SUPERVISOR',
-      'MANAGER',
-    ],
-    section: 'primary',
-  },
-  {
-    id: 'clients',
-    label: 'Clients',
-    path: '/clients',
-    iconName: 'Building2',
-    allowedRoles: ['SALESMAN', 'SALES_ADMIN', 'CREDIT_CONTROL', 'SALES_LEDGER', 'MANAGER'],
-    section: 'primary',
-  },
-  {
-    id: 'sales-admin',
-    label: 'Sales Admin Queue',
-    path: '/sales-admin',
-    iconName: 'ShieldAlert',
-    allowedRoles: ['SALES_ADMIN'],
-    section: 'operations',
-  },
-  {
-    id: 'credit',
-    label: 'Credit Control',
-    path: '/credit',
-    iconName: 'Scale',
-    allowedRoles: ['CREDIT_CONTROL'],
-    section: 'operations',
-  },
-  {
-    id: 'client-files',
-    label: 'Client Files',
-    path: '/client-files',
-    iconName: 'FolderCheck',
-    allowedRoles: ['SALES_LEDGER'],
-    section: 'operations',
-  },
-  {
-    id: 'warehouse-pick',
-    label: 'Picking & Re-Pick',
-    path: '/warehouse/pick',
-    iconName: 'PackageCheck',
-    allowedRoles: ['WAREHOUSE_TEAM'],
-    section: 'operations',
-  },
-  {
-    id: 'warehouse-check',
-    label: 'Supervisor Checks',
-    path: '/warehouse/check',
-    iconName: 'CheckSquare',
-    allowedRoles: ['WAREHOUSE_SUPERVISOR'],
-    section: 'operations',
-  },
-  {
-    id: 'warehouse-dispatch',
-    label: 'Dispatch Queue',
-    path: '/warehouse/dispatch',
-    iconName: 'Truck',
-    allowedRoles: ['WAREHOUSE_TEAM'],
-    section: 'operations',
-  },
-  {
-    id: 'invoices',
-    label: 'Invoices',
-    path: '/invoices',
-    iconName: 'FileText',
-    allowedRoles: ['SALES_LEDGER', 'MANAGER'],
-    section: 'operations',
-  },
-  {
-    id: 'reports',
-    label: 'Operations Reports',
-    path: '/reports',
-    iconName: 'BarChart3',
-    allowedRoles: ['MANAGER'],
-    section: 'governance',
-  },
-  {
-    id: 'admin',
-    label: 'Administration',
-    path: '/admin',
-    iconName: 'Settings',
-    allowedRoles: ['SYSTEM_ADMIN'],
-    section: 'governance',
-  },
-  {
-    id: 'notifications',
-    label: 'Notifications',
-    path: '/notifications',
-    iconName: 'Bell',
-    allowedRoles: ALL_ROLES,
-    section: 'governance',
-  },
-  {
-    id: 'settings',
-    label: 'Settings',
-    path: '/settings',
-    iconName: 'SlidersHorizontal',
-    allowedRoles: ALL_ROLES,
-    section: 'governance',
-  },
-  {
-    id: 'profile',
-    label: 'My Profile',
-    path: '/profile',
-    iconName: 'User',
-    allowedRoles: ALL_ROLES,
-    section: 'governance',
-  },
-];
+export const navForRole = (role: RoleCode) => NAV_ITEMS.filter((item) => item.roles.includes(role));
+
+/** The menu item that governs a path, including detail pages such as /orders/123. */
+export function navItemForPath(pathname: string): NavItem | undefined {
+  if (matchPath('/orders/:id/edit', pathname)) return NAV_ITEMS.find((i) => i.path === '/orders/new');
+  return NAV_ITEMS.filter((i) => matchPath({ path: i.path, end: i.path === '/' }, pathname)).sort((a, b) => b.path.length - a.path.length)[0];
+}

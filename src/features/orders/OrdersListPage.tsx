@@ -1,269 +1,180 @@
-import { useState, useEffect } from 'react';
+import { useDeferredValue } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { Plus, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Plus, Search } from 'lucide-react';
 import { useSession } from '@/src/app/providers/SessionContext';
-import { orderService } from '@/src/services';
+import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
 import { PageHeader } from '@/src/components/layout/PageHeader';
-import { StatusBadge } from '@/src/components/shared/StatusBadge';
-import { EmptyState, ErrorState } from '@/src/components/shared/StateDisplays';
-import { Button } from '@/src/components/ui/Button';
-import { Input, Select } from '@/src/components/ui/FormControls';
-import { Skeleton } from '@/src/components/ui/Skeleton';
-import { formatDateTime } from '@/src/lib/utils';
-import { ORDER_STATUSES, type OrderStatus } from '@/src/types/domain';
+import { OrderProgress, statusLabel } from '@/src/components/shared/StatusBadge';
+import { DataTable, Pagination } from '@/src/components/tables/DataTable';
+import { Button, ButtonLink } from '@/src/components/ui/Button';
+import { Input, Label, Select } from '@/src/components/ui/FormControls';
+import { formatDateTime, plural } from '@/src/lib/utils';
+import { orderService } from '@/src/services';
 import type { OrderFilterParams } from '@/src/services/contracts';
+import { ORDER_STATUSES } from '@/src/types/domain';
+
+const SORTS: Array<{ value: NonNullable<OrderFilterParams['sort']>; label: string }> = [
+  { value: 'updatedAt_desc', label: 'Last updated' },
+  { value: 'submittedAt_desc', label: 'Last submitted' },
+  { value: 'reference_desc', label: 'Reference, newest first' },
+  { value: 'reference_asc', label: 'Reference, oldest first' },
+  { value: 'clientName_asc', label: 'Client, A to Z' },
+];
 
 export default function OrdersListPage() {
-  const { activeUser, hasPermission, userPreferences } = useSession();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { activeUser, hasPermission, preferences } = useSession();
+  // Filters live in the address, so a filtered list can be bookmarked and survives the Back button.
+  const [params, setParams] = useSearchParams();
+  const q = params.get('q') ?? '';
+  const searchFor = useDeferredValue(q);
+  const status = ORDER_STATUSES.find((s) => s === params.get('status')) ?? 'ALL';
+  const sort = SORTS.find((s) => s.value === params.get('sort'))?.value ?? 'updatedAt_desc';
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const canCreate = hasPermission('order:create') || hasPermission('order:create:on-behalf');
 
-  const [q, setQ] = useState(searchParams.get('q') ?? '');
-  const [status, setStatus] = useState<OrderStatus | 'ALL'>(
-    (searchParams.get('status') as OrderStatus | 'ALL') ?? 'ALL',
-  );
-  const [sort, setSort] = useState<OrderFilterParams['sort']>('updatedAt_desc');
-  const [page, setPage] = useState(1);
-  const pageSize = userPreferences.defaultOrderPageSize;
-  const cellPy = userPreferences.tableDensity === 'compact' ? 'py-2' : 'py-3';
-
-  useEffect(() => {
-    const paramQ = searchParams.get('q') ?? '';
-    setQ(paramQ);
-  }, [searchParams]);
-
-  const ordersQ = useQuery({
-    queryKey: ['orders', activeUser.id, q, status, sort, page, pageSize],
-    queryFn: () =>
-      orderService.getOrders(activeUser.id, {
-        q,
-        status,
-        sort,
-        page,
-        pageSize,
-      }),
-  });
-
-  function handleSearchChange(val: string) {
-    setQ(val);
-    setPage(1);
-    const next = new URLSearchParams(searchParams);
-    if (val) next.set('q', val);
-    else next.delete('q');
-    setSearchParams(next, { replace: true });
+  function setFilter(key: string, value: string) {
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        if (key !== 'page') next.delete('page');
+        return next;
+      },
+      { replace: key !== 'page' },
+    );
   }
 
-  const orders = ordersQ.data?.data ?? [];
-  const pageMeta = ordersQ.data?.page;
+  const filters = { q: searchFor, status, sort, page, pageSize: preferences.defaultOrderPageSize } satisfies OrderFilterParams;
+  const orders = useQuery({
+    queryKey: ['orders', activeUser.id, filters],
+    queryFn: () => orderService.getOrders(activeUser.id, filters),
+    placeholderData: keepPreviousData,
+  });
 
   return (
-    <div>
+    <>
       <PageHeader
         breadcrumbs={[{ label: 'Orders' }]}
         title="Orders"
-        description="Search, filter, and track orders across the nine agreed business statuses and derived progress details."
+        description={hasPermission('order:read:own') ? 'Orders you have captured.' : 'Orders this role can see.'}
         actions={
-          (hasPermission('order:create') || hasPermission('order:create:on-behalf')) && (
-            <Link to="/orders/new">
-              <Button size="lg">
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Create Order
-              </Button>
-            </Link>
+          canCreate && (
+            <ButtonLink to="/orders/new" size="lg">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New order
+            </ButtonLink>
           )
         }
       />
-
-      {/* Filter & Search Bar */}
-      <div className="mb-5 grid grid-cols-1 sm:grid-cols-12 gap-3">
-        <div className="sm:col-span-6 relative">
-          <Search
-            className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            value={q}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="Search reference (RGL-...), pharmacy, salesman, or postcode..."
-            aria-label="Search orders"
-            className="pl-9"
-          />
+      <div role="search" aria-label="Orders" className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="sm:col-span-2">
+          <Label htmlFor="order-search">Search</Label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+            <Input id="order-search" type="search" className="pl-9" value={q} onChange={(e) => setFilter('q', e.target.value)} placeholder="Reference, client, salesman or postcode" />
+          </div>
         </div>
-        <div className="sm:col-span-3">
-          <Select
-            aria-label="Filter by order status"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value as OrderStatus | 'ALL');
-              setPage(1);
-            }}
-          >
-            <option value="ALL">All 9 Statuses</option>
-            {ORDER_STATUSES.map((st) => (
-              <option key={st} value={st}>
-                {st.replace(/_/g, ' ')}
+        <div>
+          <Label htmlFor="order-status">Status</Label>
+          <Select id="order-status" value={status} onChange={(e) => setFilter('status', e.target.value === 'ALL' ? '' : e.target.value)}>
+            <option value="ALL">All statuses</option>
+            {ORDER_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {statusLabel(s)}
               </option>
             ))}
           </Select>
         </div>
-        <div className="sm:col-span-3">
-          <Select
-            aria-label="Sort orders"
-            value={sort}
-            onChange={(e) => {
-              setSort(e.target.value as OrderFilterParams['sort']);
-              setPage(1);
-            }}
-          >
-            <option value="updatedAt_desc">Sort: Recently Updated</option>
-            <option value="submittedAt_desc">Sort: Recently Submitted</option>
-            <option value="reference_asc">Sort: Reference (A–Z)</option>
-            <option value="reference_desc">Sort: Reference (Z–A)</option>
+        <div>
+          <Label htmlFor="order-sort">Sort by</Label>
+          <Select id="order-sort" value={sort} onChange={(e) => setFilter('sort', e.target.value)}>
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
           </Select>
         </div>
       </div>
 
-      {ordersQ.isLoading ? (
-        <Skeleton className="h-80 w-full rounded-lg" />
-      ) : ordersQ.error ? (
-        <ErrorState error={ordersQ.error} onRetry={() => ordersQ.refetch()} />
-      ) : orders.length === 0 ? (
-        <EmptyState
-          title="No orders match your current filters"
-          description="Adjust the status filter or search query, or capture a new order."
-          action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setQ('');
-                setStatus('ALL');
-                setPage(1);
-              }}
-            >
-              Clear Filters
-            </Button>
-          }
-        />
-      ) : (
-        <>
-          {/* Desktop Responsive Table */}
-          <div className="hidden md:block rounded-lg border border-slate-200 bg-white overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
-                    <th className="px-4 py-3">Reference</th>
-                    <th className="px-4 py-3">Client</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Status & Detail</th>
-                    <th className="px-4 py-3 text-right">Lines / Units</th>
-                    <th className="px-4 py-3">Salesman</th>
-                    <th className="px-4 py-3">Updated</th>
-                    <th className="px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 text-sm">
-                  {orders.map((order) => {
-                    const totalUnits = order.lines.reduce((sum, l) => sum + l.quantity, 0);
-                    return (
-                      <tr key={order.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className={`px-4 ${cellPy} font-mono text-xs font-bold text-[#111827] tabular-nums`}>
-                          <Link to={`/orders/${order.id}`} className="hover:text-[#15803D] hover:underline">
-                            {order.reference ?? 'DRAFT'}
+      <QueryView query={orders} skeletonClassName="h-96">
+        {({ data, page: meta }) => (
+          <div className="rounded-lg border border-slate-200 bg-white">
+            {data.length === 0 ? (
+              <EmptyState
+                title={q || status !== 'ALL' ? 'No orders match' : 'No orders yet'}
+                description={q || status !== 'ALL' ? 'Try another search or status.' : undefined}
+                action={
+                  q || status !== 'ALL' ? (
+                    <Button variant="secondary" onClick={() => setParams({})}>
+                      Clear filters
+                    </Button>
+                  ) : (
+                    canCreate && <ButtonLink to="/orders/new">New order</ButtonLink>
+                  )
+                }
+              />
+            ) : (
+              <>
+                <div className="hidden md:block">
+                  <DataTable
+                    caption="Orders"
+                    dense={preferences.tableDensity === 'compact'}
+                    rows={data}
+                    rowKey={(o) => o.id}
+                    columns={[
+                      {
+                        header: 'Reference',
+                        rowHeader: true,
+                        cell: (o) => (
+                          <Link to={`/orders/${o.id}`} className="font-mono text-xs font-semibold whitespace-nowrap text-brand underline underline-offset-2">
+                            {o.reference ?? 'Draft'}
                           </Link>
-                        </td>
-                        <td className={`px-4 ${cellPy}`}>
-                          <p className="font-semibold text-[#111827]">{order.clientName}</p>
-                          <p className="text-xs text-slate-500 font-mono">{order.delivery.postcode || 'No postcode'}</p>
-                        </td>
-                        <td className={`px-4 ${cellPy} text-xs text-slate-700`}>
-                          {order.clientTypeAtSubmission ?? (order.clientLifecycleStatus === 'ACTIVE' ? 'EXISTING' : 'NEW')}
-                        </td>
-                        <td className={`px-4 ${cellPy}`}>
-                          <StatusBadge status={order.status} statusDetail={order.statusDetail} showDetail />
-                        </td>
-                        <td className={`px-4 ${cellPy} text-right font-mono text-xs tabular-nums text-slate-700`}>
-                          {order.lines.length} / {totalUnits}
-                        </td>
-                        <td className={`px-4 ${cellPy} text-xs text-slate-700`}>{order.salesmanName}</td>
-                        <td className={`px-4 ${cellPy} font-mono text-xs text-slate-600 tabular-nums`}>
-                          {formatDateTime(order.updatedAt)}
-                        </td>
-                        <td className={`px-4 ${cellPy} text-right`}>
-                          <Link to={`/orders/${order.id}`}>
-                            <Button variant="secondary" size="sm">
-                              Inspect
-                            </Button>
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Mobile Card List */}
-          <div className="md:hidden space-y-3">
-            {orders.map((order) => (
-              <Link
-                key={order.id}
-                to={`/orders/${order.id}`}
-                className="block rounded-lg border border-slate-200 bg-white p-4 active:bg-slate-50"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-mono text-xs font-bold text-[#111827]">
-                      {order.reference ?? 'DRAFT'}
-                    </p>
-                    <p className="text-sm font-bold text-[#111827] mt-0.5">{order.clientName}</p>
-                  </div>
-                  <StatusBadge status={order.status} statusDetail={order.statusDetail} showDetail />
+                        ),
+                      },
+                      {
+                        header: 'Client',
+                        cell: (o) => (
+                          <>
+                            <span className="block font-semibold">{o.clientName}</span>
+                            <span className="text-xs text-slate-600">{o.delivery.postcode}</span>
+                          </>
+                        ),
+                      },
+                      { header: 'Status', cell: (o) => <OrderProgress order={o} /> },
+                      { header: 'Lines', align: 'right', cell: (o) => o.lines.length },
+                      { header: 'Units', align: 'right', hideBelow: 'lg', cell: (o) => o.lines.reduce((sum, l) => sum + l.quantity, 0) },
+                      { header: 'Salesman', hideBelow: 'lg', cell: (o) => o.salesmanName },
+                      { header: 'Updated', cell: (o) => <span className="whitespace-nowrap">{formatDateTime(o.updatedAt)}</span> },
+                    ]}
+                  />
                 </div>
-                <div className="mt-3 flex items-center justify-between text-xs text-slate-600">
-                  <span>{order.lines.length} line(s) · {order.salesmanName}</span>
-                  <span className="font-mono">{formatDateTime(order.updatedAt)}</span>
-                </div>
-              </Link>
-            ))}
+                <ul className="divide-y divide-slate-200 md:hidden">
+                  {data.map((order) => (
+                    <li key={order.id}>
+                      <Link to={`/orders/${order.id}`} className="block space-y-2 px-4 py-3.5 active:bg-slate-50">
+                        <span className="flex items-start justify-between gap-3">
+                          <span className="min-w-0">
+                            <span className="block font-mono text-xs">{order.reference ?? 'Draft'}</span>
+                            <span className="block font-bold">{order.clientName}</span>
+                          </span>
+                          <OrderProgress order={order} />
+                        </span>
+                        <span className="block text-xs text-slate-600">
+                          {plural(order.lines.length, 'line')}, updated {formatDateTime(order.updatedAt)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {meta.totalItems > 0 && <Pagination label="Order pages" page={meta} onChange={(next) => setFilter('page', String(next))} />}
           </div>
-
-          {/* Accessible Pagination */}
-          {pageMeta && pageMeta.totalPages > 1 && (
-            <nav
-              aria-label="Orders pagination"
-              className="mt-4 flex items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs text-slate-700"
-            >
-              <span className="tabular-nums">
-                Page <strong className="text-[#111827]">{pageMeta.number}</strong> of{' '}
-                <strong className="text-[#111827]">{pageMeta.totalPages}</strong> ({pageMeta.totalItems} orders)
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                  Previous
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={page >= pageMeta.totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  Next
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </div>
-            </nav>
-          )}
-        </>
-      )}
-    </div>
+        )}
+      </QueryView>
+    </>
   );
 }

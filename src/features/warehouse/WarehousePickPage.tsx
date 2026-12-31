@@ -1,273 +1,164 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PackageCheck, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useFieldArray, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
 import { useSession } from '@/src/app/providers/SessionContext';
-import { useToast } from '@/src/app/providers/AppProviders';
-import { warehouseService } from '@/src/services';
+import { Notice } from '@/src/components/feedback/Notice';
+import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
+import { FormField } from '@/src/components/forms/FormField';
 import { PageHeader } from '@/src/components/layout/PageHeader';
-import { StatusBadge } from '@/src/components/shared/StatusBadge';
-import { EmptyState, ErrorState } from '@/src/components/shared/StateDisplays';
+import { Section } from '@/src/components/layout/Section';
+import { DecisionNote } from '@/src/components/shared/DecisionNote';
+import { QueueRow } from '@/src/components/shared/QueueRow';
 import { Button } from '@/src/components/ui/Button';
-import { Dialog, DialogClose, DialogContent } from '@/src/components/ui/Dialog';
-import { Input, Label } from '@/src/components/ui/FormControls';
-import { Skeleton } from '@/src/components/ui/Skeleton';
+import { Dialog, DialogContent } from '@/src/components/ui/Dialog';
+import { Input } from '@/src/components/ui/FormControls';
+import { quantitySchema, totalUnits } from '@/src/features/warehouse/quantities';
+import { useAction } from '@/src/hooks/useAction';
+import { useSelectedOrder } from '@/src/hooks/useSelectedOrder';
+import { formatDateTime, plural } from '@/src/lib/utils';
+import { warehouseService } from '@/src/services';
+import type { PickLineInput } from '@/src/services/contracts';
 import type { OrderSummaryView, WarehouseCheck } from '@/src/types/domain';
 
-interface PickLineDraft {
-  orderItemId: string;
-  productCode: string;
-  productName: string;
-  orderedQty: number;
-  quantityPicked: number;
-  batchNo: string;
-  expiryDate: string;
+const schema = z.object({
+  lines: z.array(
+    z
+      .object({ orderItemId: z.string(), ordered: z.number(), picked: quantitySchema })
+      .refine((l) => Number(l.picked) <= l.ordered, { path: ['picked'], message: 'More than ordered.' }),
+  ),
+});
+
+function PickForm({ order, failedCheck, onDone }: { order: OrderSummaryView; failedCheck: WarehouseCheck | null; onDone: () => void }) {
+  const { activeUser } = useSession();
+  const { register, control, handleSubmit, setValue, watch, formState } = useForm({
+    resolver: zodResolver(schema),
+    defaultValues: { lines: order.lines.map((l) => ({ orderItemId: l.id, ordered: l.quantity, picked: '' })) },
+  });
+  const { fields } = useFieldArray({ control, name: 'lines' });
+  const short = watch('lines').some((l) => /^\d+$/.test(l.picked) && Number(l.picked) < l.ordered);
+  const confirm = useAction({
+    run: (lines: PickLineInput[]) => warehouseService.confirmPick(activeUser.id, order.id, lines),
+    success: () => ({ title: `${order.reference} picked`, description: 'It is waiting for a supervisor check.' }),
+    failureTitle: 'Pick not confirmed',
+    onSuccess: onDone,
+  });
+
+  return (
+    <form
+      noValidate
+      className="space-y-4"
+      onSubmit={(event) =>
+        void handleSubmit(({ lines }) => confirm.mutate(lines.map((l) => ({ orderItemId: l.orderItemId, quantityPicked: Number(l.picked) }))))(event)
+      }
+    >
+      {failedCheck && (
+        <Notice tone="danger" title="Why this came back">
+          <p>{failedCheck.reasonText}</p>
+          <p className="text-xs">
+            {failedCheck.checkedByName}, {formatDateTime(failedCheck.checkedAt)}
+          </p>
+        </Notice>
+      )}
+      <div className="flex justify-end">
+        <Button variant="secondary" onClick={() => order.lines.forEach((l, i) => setValue(`lines.${i}.picked`, String(l.quantity), { shouldValidate: true }))}>
+          Everything picked in full
+        </Button>
+      </div>
+      <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+        {fields.map((field, index) => {
+          const line = order.lines[index];
+          return (
+            <li key={field.id} className="flex items-start justify-between gap-4 p-3.5">
+              <div className="min-w-0 text-sm">
+                <p className="font-bold">{line.productNameSnapshot}</p>
+                <p className="font-mono text-xs text-slate-600">{line.productCodeSnapshot}</p>
+                <p className="mt-1.5">
+                  Ordered <strong className="text-base tabular-nums">{line.quantity}</strong>
+                </p>
+              </div>
+              <FormField label="Picked" error={formState.errors.lines?.[index]?.picked?.message} className="w-28 shrink-0">
+                {(props) => (
+                  <Input
+                    {...props}
+                    aria-label={`Quantity picked, ${line.productNameSnapshot}`}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    className="h-12 text-center text-lg font-bold tabular-nums"
+                    {...register(`lines.${index}.picked`)}
+                  />
+                )}
+              </FormField>
+            </li>
+          );
+        })}
+      </ul>
+      {short && (
+        <Notice tone="warning" title="Less than ordered">
+          <p>You can confirm a short pick, but the supervisor check will not pass.</p>
+          <DecisionNote id="OD-12" className="mt-1" />
+        </Notice>
+      )}
+      <Button type="submit" size="lg" className="w-full" disabled={confirm.isPending}>
+        {confirm.isPending ? 'Confirming…' : 'Confirm pick'}
+      </Button>
+    </form>
+  );
 }
 
 export default function WarehousePickPage() {
   const { activeUser } = useSession();
-  const { pushToast } = useToast();
-  const queryClient = useQueryClient();
-
-  const [pickingOrder, setPickingOrder] = useState<{
-    order: OrderSummaryView;
-    isRepick: boolean;
-    latestCheck: WarehouseCheck | null;
-  } | null>(null);
-  const [lineDrafts, setLineDrafts] = useState<PickLineDraft[]>([]);
-  const [pickError, setPickError] = useState('');
-
-  const queueQ = useQuery({
-    queryKey: ['warehouse-pick-queue', activeUser.id],
-    queryFn: () => warehouseService.getPickQueue(activeUser.id),
-  });
-
-  const confirmMutation = useMutation({
-    mutationFn: () =>
-      warehouseService.confirmPick(
-        activeUser.id,
-        pickingOrder!.order.id,
-        lineDrafts.map((l) => ({
-          orderItemId: l.orderItemId,
-          quantityPicked: l.quantityPicked,
-          batchNo: l.batchNo || null,
-          expiryDate: l.expiryDate || null,
-        })),
-      ),
-    onSuccess: (pick) => {
-      queryClient.invalidateQueries({ queryKey: ['warehouse-pick-queue'] });
-      queryClient.invalidateQueries({ queryKey: ['warehouse-check-queue'] });
-      queryClient.invalidateQueries({ queryKey: ['orders'] });
-      setPickingOrder(null);
-      pushToast({
-        variant: 'success',
-        title: `Pick #${pick.attempt} Confirmed`,
-        description: `Order ${pickingOrder?.order.reference} moved to PICKED (Awaiting Supervisor Check).`,
-      });
-    },
-    onError: (err) => {
-      setPickError(err instanceof Error ? err.message : 'Unable to confirm pick.');
-    },
-  });
-
-  function openPickModal(order: OrderSummaryView, isRepick: boolean, latestCheck: WarehouseCheck | null) {
-    setPickingOrder({ order, isRepick, latestCheck });
-    setPickError('');
-    setLineDrafts(
-      order.lines.map((l) => ({
-        orderItemId: l.id,
-        productCode: l.productCodeSnapshot,
-        productName: l.productNameSnapshot,
-        orderedQty: l.quantity,
-        quantityPicked: l.quantity,
-        batchNo: '',
-        expiryDate: '',
-      })),
-    );
-  }
-
-  const queue = queueQ.data ?? [];
+  const [selectedId, select] = useSelectedOrder();
+  const queue = useQuery({ queryKey: ['pick-queue', activeUser.id], queryFn: () => warehouseService.getPickQueue(activeUser.id) });
+  const selected = queue.data?.find((i) => i.order.id === selectedId);
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        breadcrumbs={[{ label: 'Warehouse' }, { label: 'Picking & Re-Pick' }]}
-        title="Warehouse Pick Lists"
-        description="Pick released orders and execute priority re-picks returned from failed supervisor checks."
-        actions={
-          <Link to="/warehouse/dispatch">
-            <Button variant="secondary" size="touch">Go to Dispatch Queue</Button>
-          </Link>
-        }
-      />
-
-      {queueQ.isLoading ? (
-        <Skeleton className="h-64 w-full rounded-lg" />
-      ) : queueQ.error ? (
-        <ErrorState error={queueQ.error} onRetry={() => queueQ.refetch()} />
-      ) : queue.length === 0 ? (
-        <EmptyState
-          title="No released orders waiting to be picked"
-          description="Submit an existing-client order or complete a new-client file to release a pick list to this queue."
-        />
-      ) : (
-        <div className="space-y-4">
-          {queue.map(({ order, pickList, isRepick, latestCheck }) => (
-            <div
-              key={order.id}
-              className={`rounded-lg border bg-white p-5 ${
-                isRepick ? 'border-red-300' : 'border-slate-200'
-              }`}
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link to={`/orders/${order.id}`} className="font-mono text-sm font-bold text-[#15803D] hover:underline">
-                      {order.reference}
-                    </Link>
-                    <span className="font-mono text-xs text-slate-600">
-                      Pick List: {pickList?.reference ?? '—'}
-                    </span>
-                    <StatusBadge status={order.status} statusDetail={order.statusDetail} showDetail />
-                  </div>
-                  <p className="text-sm font-bold text-[#111827]">
-                    {order.clientName} · <span className="font-mono text-xs font-normal">{order.delivery.postcode}</span>
-                  </p>
-                  <p className="text-xs text-slate-600">
-                    {order.lines.length} line(s) · Total units:{' '}
-                    <span className="font-mono font-bold tabular-nums">
-                      {order.lines.reduce((s, l) => s + l.quantity, 0)}
-                    </span>
-                    {order.failedCheckCount > 0 && (
-                      <span className="ml-2 font-semibold text-[#B91C1C]">
-                        · Failed Checks: {order.failedCheckCount}
-                      </span>
-                    )}
-                  </p>
-
-                  {isRepick && latestCheck && (
-                    <div role="note" className="mt-2 rounded-md border border-red-200 bg-red-50/80 p-3 text-xs text-[#991B1B]">
-                      <div className="flex items-center gap-1.5 font-bold">
-                        <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Re-Pick Required ({latestCheck.reasonCode}): {latestCheck.reasonText}
-                      </div>
-                      <p className="mt-0.5 text-red-900">
-                        Flagged by Supervisor {latestCheck.checkedByName}.
+    <>
+      <PageHeader breadcrumbs={[{ label: 'Picking' }]} title="Picking" description="Released orders. Re-picks come first." />
+      <Section title="Orders to pick" flush>
+        <QueryView query={queue}>
+          {(items) =>
+            items.length === 0 ? (
+              <EmptyState title="Nothing to pick" description="Orders appear here once they are released." />
+            ) : (
+              <ul className="divide-y divide-slate-200">
+                {items.map(({ order, pickList, isRepick, latestCheck }) => (
+                  <QueueRow
+                    key={order.id}
+                    order={order}
+                    action={
+                      <Button size="lg" className="w-full sm:w-auto" onClick={() => select(order.id)}>
+                        {isRepick ? 'Re-pick' : 'Pick'}
+                      </Button>
+                    }
+                  >
+                    <p>
+                      {plural(order.lines.length, 'product')}, {plural(totalUnits(order.lines), 'unit')}
+                      {pickList && `, pick list ${pickList.reference}`}
+                    </p>
+                    {isRepick && (
+                      <p className="text-danger">
+                        <strong>Check failed.</strong> {latestCheck?.reasonText}
                       </p>
-                    </div>
-                  )}
-                </div>
-
-                <Button
-                  size="touch"
-                  variant={isRepick ? 'outlineDanger' : 'primary'}
-                  onClick={() => openPickModal(order, isRepick, latestCheck)}
-                >
-                  <PackageCheck className="h-4 w-4" aria-hidden="true" />
-                  {isRepick ? 'Start Re-Pick' : 'Pick Order'}
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Touch-Friendly Pick Execution Drawer */}
-      <Dialog open={Boolean(pickingOrder)} onOpenChange={(o) => !o && setPickingOrder(null)}>
-        <DialogContent
-          mode="drawer"
-          title={`${pickingOrder?.isRepick ? 'Re-Pick' : 'Pick'} Order · ${pickingOrder?.order.reference ?? ''}`}
-          description="Confirm picked quantities for each line item (cannot exceed ordered quantity)."
-        >
-          {pickingOrder && (
-            <div className="space-y-4">
-              {pickError && (
-                <div role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-xs text-[#991B1B]">
-                  {pickError}
-                </div>
-              )}
-
-              <div className="space-y-3">
-                {lineDrafts.map((line, idx) => (
-                  <div key={line.orderItemId} className="rounded-lg border border-slate-200 p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-mono text-xs font-bold text-[#15803D]">{line.productCode}</p>
-                        <p className="text-sm font-bold text-[#111827]">{line.productName}</p>
-                      </div>
-                      <span className="font-mono text-xs font-semibold text-slate-600 tabular-nums">
-                        Ordered: {line.orderedQty}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <Label htmlFor={`pk-qty-${idx}`} required>Qty Picked</Label>
-                        <Input
-                          id={`pk-qty-${idx}`}
-                          type="number"
-                          min={0}
-                          max={line.orderedQty}
-                          value={line.quantityPicked}
-                          onChange={(e) => {
-                            const val = Math.max(0, Number(e.target.value));
-                            setLineDrafts((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, quantityPicked: val } : item)),
-                            );
-                          }}
-                          className="min-h-[44px] font-mono font-bold tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <Label htmlFor={`pk-batch-${idx}`}>Batch No (Optional)</Label>
-                        <Input
-                          id={`pk-batch-${idx}`}
-                          value={line.batchNo}
-                          placeholder="Optional"
-                          onChange={(e) =>
-                            setLineDrafts((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, batchNo: e.target.value } : item)),
-                            )
-                          }
-                          className="min-h-[44px] font-mono text-xs"
-                        />
-                      </div>
-                      <div>
-                        <Label htmlFor={`pk-exp-${idx}`}>Expiry (Optional)</Label>
-                        <Input
-                          id={`pk-exp-${idx}`}
-                          type="date"
-                          value={line.expiryDate}
-                          onChange={(e) =>
-                            setLineDrafts((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, expiryDate: e.target.value } : item)),
-                            )
-                          }
-                          className="min-h-[44px] font-mono text-xs"
-                        />
-                      </div>
-                    </div>
-                  </div>
+                    )}
+                  </QueueRow>
                 ))}
-              </div>
-
-              <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
-                <DialogClose asChild>
-                  <Button variant="secondary" size="touch">Cancel</Button>
-                </DialogClose>
-                <Button
-                  size="touch"
-                  disabled={confirmMutation.isPending}
-                  onClick={() => confirmMutation.mutate()}
-                >
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  {confirmMutation.isPending ? 'Confirming...' : 'Confirm Pick Complete'}
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
+              </ul>
+            )
+          }
+        </QueryView>
+        <div className="border-t border-slate-200 px-4 py-3 sm:px-5">
+          <DecisionNote id="OD-11" />
+          <DecisionNote id="OD-16" />
+        </div>
+      </Section>
+      <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && select(null)}>
+        {selected && (
+          <DialogContent mode="drawer" title={`${selected.isRepick ? 'Re-pick' : 'Pick'} ${selected.order.reference}`} description={selected.order.clientName}>
+            <PickForm order={selected.order} failedCheck={selected.isRepick ? selected.latestCheck : null} onDone={() => select(null)} />
+          </DialogContent>
+        )}
       </Dialog>
-    </div>
+    </>
   );
 }

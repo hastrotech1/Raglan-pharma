@@ -1,117 +1,72 @@
-import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, CheckCheck } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSession } from '@/src/app/providers/SessionContext';
-import { notificationService } from '@/src/services';
+import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
 import { PageHeader } from '@/src/components/layout/PageHeader';
-import { EmptyState, ErrorState } from '@/src/components/shared/StateDisplays';
-import { Button } from '@/src/components/ui/Button';
-import { Skeleton } from '@/src/components/ui/Skeleton';
-import { formatDateTime } from '@/src/lib/utils';
+import { Button, ButtonLink } from '@/src/components/ui/Button';
+import { useAction } from '@/src/hooks/useAction';
+import { cn, formatDateTime } from '@/src/lib/utils';
+import { notificationService } from '@/src/services';
 
 export default function NotificationsPage() {
-  const { activeUser } = useSession();
-  const queryClient = useQueryClient();
-
-  const notifQ = useQuery({
-    queryKey: ['notifications', activeUser.id],
-    queryFn: () => notificationService.getNotifications(activeUser.id),
-  });
-
-  const markReadMutation = useMutation({
-    mutationFn: (id: string) => notificationService.markNotificationRead(activeUser.id, id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
-  });
-
-  const markAllMutation = useMutation({
-    mutationFn: () => notificationService.markAllRead(activeUser.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
-  });
-
-  const list = notifQ.data ?? [];
-  const unreadCount = list.filter((n) => !n.readAt).length;
+  const { activeUser, activeRole } = useSession();
+  const notifications = useQuery({ queryKey: ['notifications', activeUser.id], queryFn: () => notificationService.getNotifications(activeUser.id) });
+  const markRead = useMutation({ mutationFn: (id: string) => notificationService.markNotificationRead(activeUser.id, id) });
+  const markAll = useAction({ run: () => notificationService.markAllRead(activeUser.id), success: () => ({ title: 'All marked as read' }) });
+  const unread = notifications.data?.filter((n) => !n.readAt).length ?? 0;
 
   return (
-    <div className="space-y-6">
+    <>
       <PageHeader
         breadcrumbs={[{ label: 'Notifications' }]}
-        title="Notifications Inbox"
-        description={`In-app workflow notifications scoped to ${activeUser.displayName}.`}
+        title="Notifications"
+        description="Shown in the app only. No email or text message is sent."
         actions={
-          unreadCount > 0 && (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={markAllMutation.isPending}
-              onClick={() => markAllMutation.mutate()}
-            >
-              <CheckCheck className="h-4 w-4" aria-hidden="true" />
-              Mark All Read ({unreadCount})
+          unread > 0 && (
+            <Button variant="secondary" size="lg" disabled={markAll.isPending} onClick={() => markAll.mutate(undefined)}>
+              Mark all as read
             </Button>
           )
         }
       />
-
-      {notifQ.isLoading ? (
-        <Skeleton className="h-64 w-full rounded-lg" />
-      ) : notifQ.error ? (
-        <ErrorState error={notifQ.error} onRetry={() => notifQ.refetch()} />
-      ) : list.length === 0 ? (
-        <EmptyState
-          title="No notifications"
-          description="Workflow events such as credit decisions, account flags, or warehouse check alerts will appear here."
-        />
-      ) : (
-        <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-200">
-          {list.map((n) => {
-            const isUnread = !n.readAt;
-            return (
-              <div
-                key={n.id}
-                className={`p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                  isUnread ? 'bg-[#DCFCE7]/25' : 'bg-white'
-                }`}
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Bell
-                      className={`h-4 w-4 shrink-0 ${isUnread ? 'text-[#15803D]' : 'text-slate-400'}`}
-                      aria-hidden="true"
-                    />
-                    <p className="text-sm font-bold text-[#111827]">{n.title}</p>
-                    {isUnread && (
-                      <span className="rounded border border-green-300 bg-[#DCFCE7] px-1.5 py-0.5 text-[10px] font-bold text-[#166534]">
-                        Unread
-                      </span>
+      <QueryView query={notifications}>
+        {(items) =>
+          items.length === 0 ? (
+            <div className="rounded-lg border border-slate-200 bg-white">
+              <EmptyState title="No notifications" description="Order events that concern this role appear here." />
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+              {items.map((n) => (
+                <li key={n.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                  <div className="flex min-w-0 gap-3 text-sm">
+                    <span aria-hidden="true" className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.readAt ? 'bg-transparent' : 'bg-brand')} />
+                    <div className="min-w-0">
+                      <p className={n.readAt ? 'font-semibold' : 'font-extrabold'}>
+                        {n.title}
+                        {!n.readAt && <span className="sr-only">, unread</span>}
+                      </p>
+                      <p className="mt-0.5 text-slate-700">{n.message}</p>
+                      <p className="mt-1 text-xs text-slate-600">{formatDateTime(n.createdAt)}</p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 gap-2 pl-5 sm:pl-0">
+                    {!n.readAt && (
+                      <Button variant="ghost" aria-label={`Mark as read: ${n.title}`} disabled={markRead.isPending} onClick={() => markRead.mutate(n.id)}>
+                        Mark as read
+                      </Button>
+                    )}
+                    {n.orderId && activeRole !== 'SYSTEM_ADMIN' && (
+                      <ButtonLink variant="secondary" to={`/orders/${n.orderId}`} aria-label={`Open order ${n.orderReference ?? ''}`}>
+                        Open order
+                      </ButtonLink>
                     )}
                   </div>
-                  <p className="text-xs text-slate-700">{n.message}</p>
-                  <p className="text-[11px] font-mono text-slate-500">
-                    {formatDateTime(n.createdAt)} · Type: {n.type}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <Link to={`/orders/${n.orderId}`}>
-                    <Button variant="secondary" size="sm">
-                      View Order {n.orderReference ?? ''}
-                    </Button>
-                  </Link>
-                  {isUnread && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => markReadMutation.mutate(n.id)}
-                    >
-                      Mark Read
-                    </Button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </QueryView>
+    </>
   );
 }

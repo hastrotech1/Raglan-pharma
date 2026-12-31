@@ -1,94 +1,53 @@
-import type { OrderStatus, OrderStatusDetail } from '@/src/types/domain';
+import type { OrderStatus, OrderStatusDetail, OrderSummaryView } from '@/src/types/domain';
 import { cn } from '@/src/lib/utils';
 
-const STATUS_STYLES: Record<
-  OrderStatus,
-  { label: string; classes: string }
-> = {
-  DRAFT: {
-    label: 'Draft',
-    classes: 'bg-slate-100 text-slate-800 border-slate-300',
-  },
-  SUBMITTED: {
-    label: 'Submitted',
-    classes: 'bg-slate-100 text-slate-900 border-slate-300',
-  },
-  PENDING_CREDIT_APPROVAL: {
-    label: 'Pending Credit Approval',
-    classes: 'bg-amber-50 text-amber-900 border-amber-300',
-  },
-  REJECTED: {
-    label: 'Rejected',
-    classes: 'bg-red-50 text-[#991B1B] border-red-300',
-  },
-  RELEASED: {
-    label: 'Released',
-    classes: 'bg-[#DCFCE7] text-[#166534] border-green-300',
-  },
-  PICKED: {
-    label: 'Picked',
-    classes: 'bg-[#DCFCE7] text-[#166534] border-green-300',
-  },
-  CHECKED: {
-    label: 'Checked',
-    classes: 'bg-[#DCFCE7] text-[#166534] border-green-400',
-  },
-  DISPATCHED: {
-    label: 'Dispatched',
-    classes: 'bg-[#15803D] text-white border-[#15803D]',
-  },
-  INVOICED: {
-    label: 'Invoiced',
-    classes: 'bg-[#14532D] text-white border-[#14532D]',
-  },
+/** The nine agreed statuses. Colour repeats what the words say, and never replaces them. */
+const STATUS: Record<OrderStatus, { label: string; classes: string }> = {
+  DRAFT: { label: 'Draft', classes: 'bg-white text-slate-700 border-slate-400 border-dashed' },
+  SUBMITTED: { label: 'Submitted', classes: 'bg-slate-100 text-slate-800 border-slate-300' },
+  PENDING_CREDIT_APPROVAL: { label: 'Pending credit approval', classes: 'bg-amber-50 text-amber-900 border-amber-300' },
+  REJECTED: { label: 'Rejected', classes: 'bg-red-50 text-danger-dark border-red-300' },
+  RELEASED: { label: 'Released', classes: 'bg-brand-soft text-brand-dark border-green-300' },
+  PICKED: { label: 'Picked', classes: 'bg-brand-soft text-brand-dark border-green-300' },
+  CHECKED: { label: 'Checked', classes: 'bg-brand-soft text-brand-dark border-green-600' },
+  DISPATCHED: { label: 'Dispatched', classes: 'bg-brand text-white border-brand' },
+  INVOICED: { label: 'Invoiced', classes: 'bg-brand-deep text-white border-brand-deep' },
 };
 
-const DETAIL_LABELS: Record<OrderStatusDetail, string> = {
-  DRAFT: 'Draft (Unsaved / Editable)',
-  AWAITING_ACCOUNT_REVIEW: 'Awaiting Account Review',
-  ON_HOLD: 'On Hold (Sales Admin)',
-  AWAITING_CREDIT_DECISION: 'Awaiting Credit Decision',
-  AWAITING_CLIENT_FILE: 'Credit Approved · Awaiting Client File',
-  REJECTED_NOTICE_PENDING: 'Rejection Notice Pending',
-  REJECTED: 'Closed — Rejected',
-  AWAITING_PICK: 'Awaiting Warehouse Pick',
-  AWAITING_REPICK: 'Failed Check · Awaiting Re-Pick',
-  AWAITING_CHECK: 'Awaiting Supervisor Check',
-  AWAITING_DISPATCH: 'Checked Pass · Awaiting Dispatch',
-  INVOICE_EXCEPTION: 'Invoice Exception — Retry Needed',
-  AWAITING_INVOICE: 'Dispatched · Awaiting Invoice',
+/** Progress notes for the interface only. They are worked out from the records, never stored as a status. */
+const DETAIL: Record<OrderStatusDetail, string> = {
+  DRAFT: 'Not submitted',
+  AWAITING_ACCOUNT_REVIEW: 'Waiting for account review',
+  ON_HOLD: 'On hold',
+  AWAITING_CREDIT_DECISION: 'Waiting for a credit decision',
+  AWAITING_CLIENT_FILE: 'Approved, waiting for client file',
+  REJECTED_NOTICE_PENDING: 'Notice to be recorded',
+  REJECTED: 'Closed',
+  AWAITING_PICK: 'Ready to pick',
+  AWAITING_REPICK: 'Failed check, needs re-pick',
+  AWAITING_CHECK: 'Waiting for supervisor check',
+  AWAITING_DISPATCH: 'Ready to dispatch',
+  INVOICE_EXCEPTION: 'Invoice problem',
+  AWAITING_INVOICE: 'Ready to invoice',
   COMPLETE: 'Complete',
 };
 
-export function formatStatusDetailLabel(detail: OrderStatusDetail): string {
-  return DETAIL_LABELS[detail] ?? detail;
+export const statusLabel = (status: OrderStatus) => STATUS[status].label;
+export const statusDetailLabel = (detail: OrderStatusDetail) => DETAIL[detail];
+
+export function StatusBadge({ status }: { status: OrderStatus }) {
+  return (
+    <span className={cn('inline-flex items-center rounded border px-2 py-0.5 text-xs font-semibold whitespace-nowrap', STATUS[status].classes)}>
+      {STATUS[status].label}
+    </span>
+  );
 }
 
-export function StatusBadge({
-  status,
-  statusDetail,
-  showDetail = false,
-}: {
-  status: OrderStatus;
-  statusDetail?: OrderStatusDetail;
-  showDetail?: boolean;
-}) {
-  const style = STATUS_STYLES[status];
+export function OrderProgress({ order }: { order: Pick<OrderSummaryView, 'status' | 'statusDetail'> }) {
   return (
-    <div className="inline-flex flex-col items-start gap-0.5">
-      <span
-        className={cn(
-          'inline-flex items-center rounded border px-2 py-0.5 text-xs font-semibold whitespace-nowrap shrink-0',
-          style.classes,
-        )}
-      >
-        {style.label}
-      </span>
-      {showDetail && statusDetail && statusDetail !== status && (
-        <span className="text-[11px] text-slate-600 whitespace-nowrap">
-          {formatStatusDetailLabel(statusDetail)}
-        </span>
-      )}
-    </div>
+    <span className="inline-flex flex-col items-start gap-0.5">
+      <StatusBadge status={order.status} />
+      <span className="text-xs text-slate-600">{DETAIL[order.statusDetail]}</span>
+    </span>
   );
 }

@@ -1,5 +1,10 @@
-import React, { useId, useState } from 'react';
-import { motion } from 'motion/react';
+import { useId, useState } from 'react';
+import { m } from 'motion/react';
+
+/** The text alternative for a drawn chart: its title and every value in it. */
+function describe(title: string, points: Array<{ label: string; value: string | number }>): string {
+  return `${title}. ${points.map((p) => `${p.label}: ${p.value}`).join(', ')}.`;
+}
 
 export interface ChartDataPoint {
   label: string;
@@ -23,10 +28,6 @@ export interface TrendPoint {
   meta?: string;
 }
 
-/**
- * Interactive SVG Vertical Column Chart with gridlines, hover tooltips,
- * and tabular numeric labels.
- */
 export function VerticalBarChart({
   data,
   height = 220,
@@ -43,12 +44,12 @@ export function VerticalBarChart({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (data.length === 0) {
-    return <p className="py-10 text-center text-xs text-slate-500">{emptyMessage}</p>;
+    return <p className="py-10 text-center text-xs text-slate-600">{emptyMessage}</p>;
   }
 
   const maxVal = Math.max(1, ...data.map((d) => d.value));
-  const niceMax = maxVal <= 4 ? 4 : Math.ceil(maxVal / 2) * 2;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(niceMax * t));
+  const niceMax = Math.max(4, Math.ceil(maxVal / 4) * 4);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => niceMax * t);
 
   const svgWidth = Math.max(440, data.length * 64);
   const padLeft = 36;
@@ -66,23 +67,23 @@ export function VerticalBarChart({
     <div className="relative w-full">
       {hoveredItem && (
         <div
-          role="status"
+          aria-hidden="true"
           className="mb-2 flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
         >
-          <span className="font-semibold text-[#111827] truncate">{hoveredItem.label}</span>
-          <span className="font-mono font-bold text-[#15803D] tabular-nums ml-3 shrink-0">
+          <span className="font-semibold text-ink truncate">{hoveredItem.label}</span>
+          <span className="font-mono font-bold text-brand tabular-nums ml-3 shrink-0">
             {valueFormatter(hoveredItem.value)}
             {hoveredItem.meta ? ` · ${hoveredItem.meta}` : ''}
           </span>
         </div>
       )}
 
-      <div className="w-full overflow-x-auto">
+      <div className="w-full overflow-x-auto" tabIndex={0} role="group" aria-label={ariaLabel}>
         <svg
           viewBox={`0 0 ${svgWidth} ${height}`}
           role="img"
-          aria-label={ariaLabel}
-          className="w-full h-auto min-w-[360px]"
+          aria-label={describe(ariaLabel, data.map((d) => ({ label: d.label, value: valueFormatter(d.value) })))}
+          className="w-full h-auto min-w-[520px]"
         >
           {/* Horizontal gridlines + Y ticks */}
           {ticks.map((tick, i) => {
@@ -102,7 +103,7 @@ export function VerticalBarChart({
                   x={padLeft - 8}
                   y={y + 3.5}
                   textAnchor="end"
-                  className="fill-slate-500 text-[10px] font-mono"
+                  className="fill-slate-600 text-[11px] font-mono"
                 >
                   {tick}
                 </text>
@@ -123,7 +124,7 @@ export function VerticalBarChart({
                 key={d.label}
                 onMouseEnter={() => setHoveredIdx(idx)}
                 onMouseLeave={() => setHoveredIdx(null)}
-                className="cursor-pointer"
+                
               >
                 <rect
                   x={padLeft + idx * slotW}
@@ -133,7 +134,7 @@ export function VerticalBarChart({
                   fill="transparent"
                 />
                 {barH > 0 && (
-                  <motion.rect
+                  <m.rect
                     initial={{ scaleY: 0 }}
                     animate={{ scaleY: 1 }}
                     transition={{ duration: 0.25, delay: idx * 0.025 }}
@@ -151,7 +152,7 @@ export function VerticalBarChart({
                   x={x + barW / 2}
                   y={Math.max(12, y - 6)}
                   textAnchor="middle"
-                  className="fill-[#111827] text-[10px] font-mono font-bold"
+                  className="fill-ink text-[11px] font-bold"
                 >
                   {valueFormatter(d.value)}
                 </text>
@@ -159,8 +160,8 @@ export function VerticalBarChart({
                   x={x + barW / 2}
                   y={padTop + plotH + 16}
                   textAnchor="middle"
-                  className={`text-[10px] font-semibold ${
-                    isHovered ? 'fill-[#15803D]' : 'fill-slate-600'
+                  className={`text-[11px] font-semibold ${
+                    isHovered ? 'fill-brand' : 'fill-slate-600'
                   }`}
                 >
                   {d.shortLabel ?? d.label}
@@ -174,9 +175,6 @@ export function VerticalBarChart({
   );
 }
 
-/**
- * Interactive SVG Donut Chart with center KPI and structured tabular legend.
- */
 export function DonutChart({
   segments,
   centerLabel,
@@ -194,7 +192,7 @@ export function DonutChart({
   const total = segments.reduce((sum, s) => sum + s.value, 0);
 
   if (segments.length === 0) {
-    return <p className="py-10 text-center text-xs text-slate-500">{emptyMessage}</p>;
+    return <p className="py-10 text-center text-xs text-slate-600">{emptyMessage}</p>;
   }
 
   const radius = 58;
@@ -206,7 +204,7 @@ export function DonutChart({
   return (
     <div className="flex flex-col sm:flex-row items-center gap-6">
       <div className="relative h-40 w-40 shrink-0">
-        <svg viewBox="0 0 160 160" role="img" aria-label={ariaLabel} className="h-full w-full -rotate-90">
+        <svg viewBox="0 0 160 160" role="img" aria-label={describe(ariaLabel, segments)} className="h-full w-full -rotate-90">
           <circle
             cx="80"
             cy="80"
@@ -238,17 +236,17 @@ export function DonutChart({
                   opacity={hoveredIdx === null || isHovered ? 1 : 0.45}
                   onMouseEnter={() => setHoveredIdx(idx)}
                   onMouseLeave={() => setHoveredIdx(null)}
-                  className="transition-all duration-150 cursor-pointer"
+                  className="transition-all duration-150"
                 />
               );
             })}
         </svg>
 
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-4">
-          <span className="text-xl font-bold text-[#111827] tabular-nums leading-none">
+          <span className="text-xl font-bold text-ink tabular-nums leading-none">
             {activeSeg ? activeSeg.value : centerValue}
           </span>
-          <span className="mt-1 text-[11px] font-semibold text-slate-500 leading-tight truncate max-w-[96px]">
+          <span className="mt-1 text-xs font-semibold text-slate-600 leading-tight max-w-[96px]">
             {activeSeg ? activeSeg.label : centerLabel}
           </span>
         </div>
@@ -273,11 +271,11 @@ export function DonutChart({
                   style={{ backgroundColor: seg.color }}
                   aria-hidden="true"
                 />
-                <span className="font-semibold text-[#111827] truncate">{seg.label}</span>
+                <span className="font-semibold text-ink truncate">{seg.label}</span>
               </div>
               <div className="flex items-center gap-2.5 shrink-0 font-mono tabular-nums">
-                <span className="font-bold text-[#111827]">{seg.value}</span>
-                <span className="w-9 text-right text-slate-500">{pct}%</span>
+                <span className="font-bold text-ink">{seg.value}</span>
+                <span className="w-9 text-right text-slate-600">{pct}%</span>
               </div>
             </div>
           );
@@ -287,9 +285,6 @@ export function DonutChart({
   );
 }
 
-/**
- * Interactive Horizontal Bar Graph for cycle times, discrepancies, or workload breakdown.
- */
 export function HorizontalBarChart({
   data,
   valueFormatter = (v) => String(v),
@@ -302,7 +297,7 @@ export function HorizontalBarChart({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (data.length === 0) {
-    return <p className="py-8 text-center text-xs text-slate-500">{emptyMessage}</p>;
+    return <p className="py-8 text-center text-xs text-slate-600">{emptyMessage}</p>;
   }
 
   const maxVal = Math.max(1, ...data.map((d) => d.value));
@@ -322,16 +317,16 @@ export function HorizontalBarChart({
             }`}
           >
             <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-              <span className="font-semibold text-[#111827] truncate">{item.label}</span>
-              <span className="font-mono font-bold text-[#111827] tabular-nums shrink-0">
+              <span className="font-semibold text-ink truncate">{item.label}</span>
+              <span className="font-mono font-bold text-ink tabular-nums shrink-0">
                 {valueFormatter(item.value)}
                 {item.meta ? (
-                  <span className="font-normal text-slate-500 ml-1.5">({item.meta})</span>
+                  <span className="font-normal text-slate-600 ml-1.5">({item.meta})</span>
                 ) : null}
               </span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
-              <motion.div
+              <m.div
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}
                 transition={{ duration: 0.25, delay: idx * 0.03 }}
@@ -350,9 +345,6 @@ export function HorizontalBarChart({
   );
 }
 
-/**
- * Interactive SVG Area / Line Trend Chart with hover markers and legend.
- */
 export function TrendAreaChart({
   data,
   primaryLabel,
@@ -374,7 +366,7 @@ export function TrendAreaChart({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (data.length === 0) {
-    return <p className="py-10 text-center text-xs text-slate-500">No trend data available.</p>;
+    return <p className="py-10 text-center text-xs text-slate-600">No trend data available.</p>;
   }
 
   const maxVal = Math.max(
@@ -382,9 +374,9 @@ export function TrendAreaChart({
     ...data.map((d) => Math.max(d.value, d.secondaryValue ?? 0)),
   );
   const niceMax = Math.ceil(maxVal / 2) * 2;
-  const ticks = [0, 0.5, 1].map((t) => Math.round(niceMax * t));
+  const ticks = [0, niceMax / 2, niceMax];
 
-  const svgW = 520;
+  const svgW = 760;
   const padL = 34;
   const padR = 18;
   const padT = 18;
@@ -424,7 +416,7 @@ export function TrendAreaChart({
           )}
         </div>
         {hovered && (
-          <div className="font-mono text-xs font-semibold text-[#111827] tabular-nums">
+          <div className="font-mono text-xs font-semibold text-ink tabular-nums">
             {hovered.label}: {hovered.value}
             {hasSecondary && hovered.secondaryValue !== undefined
               ? ` / ${hovered.secondaryValue}`
@@ -433,7 +425,8 @@ export function TrendAreaChart({
         )}
       </div>
 
-      <svg viewBox={`0 0 ${svgW} ${height}`} role="img" aria-label={ariaLabel} className="w-full h-auto">
+      <div className="w-full overflow-x-auto" tabIndex={0} role="group" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${svgW} ${height}`} role="img" aria-label={describe(ariaLabel, data.map((d) => ({ label: d.label, value: hasSecondary ? `${d.value} ${primaryLabel}, ${d.secondaryValue} ${secondaryLabel}` : d.value })))} className="h-auto w-full min-w-[520px]">
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={primaryColor} stopOpacity="0.22" />
@@ -453,7 +446,7 @@ export function TrendAreaChart({
                 stroke={tick === 0 ? '#CBD5E1' : '#E2E8F0'}
                 strokeDasharray={tick === 0 ? undefined : '3 3'}
               />
-              <text x={padL - 8} y={y + 3.5} textAnchor="end" className="fill-slate-500 text-[10px] font-mono">
+              <text x={padL - 8} y={y + 3.5} textAnchor="end" className="fill-slate-600 text-[11px] font-mono">
                 {tick}
               </text>
             </g>
@@ -491,7 +484,7 @@ export function TrendAreaChart({
               key={d.label}
               onMouseEnter={() => setHoveredIdx(i)}
               onMouseLeave={() => setHoveredIdx(null)}
-              className="cursor-pointer"
+              
             >
               {isHovered && (
                 <line
@@ -532,8 +525,8 @@ export function TrendAreaChart({
                 x={cx}
                 y={padT + plotH + 18}
                 textAnchor="middle"
-                className={`text-[10px] font-semibold ${
-                  isHovered ? 'fill-[#15803D]' : 'fill-slate-600'
+                className={`text-[11px] font-semibold ${
+                  isHovered ? 'fill-brand' : 'fill-slate-600'
                 }`}
               >
                 {d.label}
@@ -542,6 +535,7 @@ export function TrendAreaChart({
           );
         })}
       </svg>
+      </div>
     </div>
   );
 }

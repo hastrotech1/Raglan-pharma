@@ -99,15 +99,7 @@ export interface UserPreferences {
   tableDensity: 'comfortable' | 'compact';
   defaultOrderPageSize: 8 | 15 | 25;
   defaultLandingRoute: '/' | '/orders' | '/clients' | '/notifications';
-  dateFormat: 'UK_24H' | 'ISO_DATE';
   confirmBeforeSubmit: boolean;
-  emailDigest: 'REALTIME' | 'DAILY' | 'OFF';
-  inAppAlerts: {
-    orderStatus: boolean;
-    creditDecisions: boolean;
-    warehouseEscalations: boolean;
-    invoiceExceptions: boolean;
-  };
 }
 
 export type ClientLifecycleStatus = 'PROSPECT' | 'ACTIVE' | 'REJECTED';
@@ -128,7 +120,8 @@ export interface Client {
   accountNumber: string | null;
   name: string;
   normalisedName: string;
-  externalIdentifier: string | null; // e.g. GPhC premises registration reference
+  /** Which identifier Raglan will rely on is undecided (OD-14). */
+  externalIdentifier: string | null;
   contactName: string;
   phone: string;
   email: string;
@@ -146,8 +139,8 @@ export interface Product {
   name: string;
   unitOfMeasure: string;
   packSize: string;
+  /** Placeholder price for the demonstration (OD-09). */
   listPrice: string | null;
-  taxCode: string | null;
   active: boolean;
   updatedAt: string;
 }
@@ -191,7 +184,7 @@ export type OrderAllowedAction =
 
 export interface Order {
   id: string;
-  reference: string | null; // Format: RGL-0023
+  reference: string | null; // Placeholder format, OD-20
   clientRequestId: string;
   createdByUserId: string;
   salesmanId: string;
@@ -322,23 +315,25 @@ export interface AccountReview {
   decisions: AccountReviewDecision[];
 }
 
+export interface ClientFileData {
+  tradingName: string;
+  premisesRegRef: string;
+  primaryContactName: string;
+  primaryContactEmail: string;
+  primaryContactPhone: string;
+  billingAddressLine1: string;
+  billingCity: string;
+  billingPostcode: string;
+  accountReferenceNotes: string;
+  verifiedChecklistConfirmed: boolean;
+}
+
 export interface ClientFile {
   id: string;
   clientId: string;
   status: 'IN_PROGRESS' | 'COMPLETE';
   prepopulatedFromOrderId: string;
-  data: {
-    tradingName: string;
-    premisesRegRef: string;
-    primaryContactName: string;
-    primaryContactEmail: string;
-    primaryContactPhone: string;
-    billingAddressLine1: string;
-    billingCity: string;
-    billingPostcode: string;
-    accountReferenceNotes: string;
-    verifiedChecklistConfirmed: boolean;
-  };
+  data: ClientFileData;
   completedByUserId: string | null;
   completedByName: string | null;
   completedAt: string | null;
@@ -412,7 +407,6 @@ export interface InvoiceLine {
   description: string;
   quantity: number;
   unitPrice: string;
-  taxCode: string;
   lineNet: string;
 }
 
@@ -425,9 +419,11 @@ export interface Invoice {
   invoiceNumber: string;
   generatedAt: string;
   currency: string;
+  /** Sum of placeholder prices. */
   subtotal: string;
-  taxTotal: string;
-  total: string;
+  /** Null until Raglan decides the tax treatment (OD-09). */
+  taxTotal: string | null;
+  total: string | null;
   billTo: {
     clientName: string;
     accountNumber: string | null;
@@ -464,7 +460,12 @@ export interface AppNotification {
     | 'WAREHOUSE_ESCALATION'
     | 'ACCOUNT_FLAGGED'
     | 'INVOICE_EXCEPTION'
-    | 'ORDER_RELEASED';
+    | 'ORDER_RELEASED'
+    | 'ORDER_HELD'
+    | 'CHECK_REQUIRED'
+    | 'REPICK_REQUIRED'
+    | 'DISPATCH_READY'
+    | 'ORDER_DISPATCHED';
   title: string;
   message: string;
   createdAt: string;

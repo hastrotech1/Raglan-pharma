@@ -9,17 +9,56 @@
   --font-sans: "Nunito Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-brand-primary: #15803d;
-  --color-brand-primary-hover: #166534;
-  --color-brand-surface: #dcfce7;
-  --color-brand-text: #166534;
+  /* Brand: primary actions and positive states */
+  --color-brand: #15803d;
+  --color-brand-dark: #166534;
+  --color-brand-deep: #14532d;
+  --color-brand-soft: #dcfce7;
 
-  --color-canvas: #f8fafc;
-  --color-surface: #ffffff;
-  --color-surface-muted: #f1f5f9;
-  --color-border-hairline: #e2e8f0;
+  /* Text and surfaces */
   --color-ink: #111827;
-  --color-ink-muted: #4b5563;
+  --color-canvas: #f8fafc;
+
+  /* Errors and warnings only */
+  --color-danger: #b91c1c;
+  --color-danger-dark: #991b1b;
+  --color-warning: #b45309;
+
+  --animate-overlay-in: fade-in 150ms ease-out;
+  --animate-overlay-out: fade-out 120ms ease-in;
+  --animate-modal-in: modal-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-modal-out: fade-out 120ms ease-in;
+  --animate-drawer-in: drawer-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-drawer-out: drawer-out 160ms ease-in;
+  --animate-sheet-in: sheet-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-sheet-out: sheet-out 160ms ease-in;
+  --animate-menu-in: menu-in 140ms ease-out;
+  --animate-menu-out: fade-out 100ms ease-in;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+  }
+  @keyframes fade-out {
+    to { opacity: 0; }
+  }
+  @keyframes modal-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  }
+  @keyframes drawer-in {
+    from { transform: translateX(100%); }
+  }
+  @keyframes drawer-out {
+    to { transform: translateX(100%); }
+  }
+  @keyframes sheet-in {
+    from { transform: translateX(-100%); }
+  }
+  @keyframes sheet-out {
+    to { transform: translateX(-100%); }
+  }
+  @keyframes menu-in {
+    from { opacity: 0; transform: translateY(-4px); }
+  }
 }
 
 @layer base {
@@ -32,25 +71,47 @@
   body {
     margin: 0;
     min-height: 100vh;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
-  /* Ensure visible WCAG 2.2 AA focus rings for keyboard navigation */
   :focus-visible {
-    outline: 2px solid #15803d;
+    outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
+
+  /* On the green sidebar and header a green ring would disappear. */
+  .on-brand :focus-visible {
+    outline-color: #ffffff;
+  }
+
+  #main-content:focus {
+    outline: none;
+  }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+/* Motion for React follows the system setting through MotionConfig. This covers CSS motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
+/* Printing an open invoice prints the invoice and nothing else. */
 @media print {
-  .no-print {
+  .no-print,
+  body:has([role='dialog']) #root {
     display: none !important;
   }
-  body {
-    background: #ffffff !important;
+  [role='dialog'] {
+    position: static !important;
+    max-width: none !important;
+    max-height: none !important;
+    transform: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
   }
 }

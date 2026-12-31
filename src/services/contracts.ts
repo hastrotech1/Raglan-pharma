@@ -4,6 +4,7 @@ import type {
   AuditLogEntry,
   Client,
   ClientFile,
+  ClientFileData,
   CreditAssessment,
   DeliveryDetails,
   DispatchRecord,
@@ -11,7 +12,6 @@ import type {
   InvoiceAttempt,
   OrderDetailBundle,
   OrderStatus,
-  OrderStatusDetail,
   OrderSummaryView,
   PermissionCode,
   PickList,
@@ -24,46 +24,55 @@ import type {
   WarehouseCheck,
   WarehousePick,
   WorkflowTask,
+  WorkflowTaskType,
 } from '@/src/types/domain';
+
+/** Page numbers start at 1. */
+export interface PageMeta {
+  number: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+}
 
 export interface PaginatedResult<T> {
   data: T[];
-  page: {
-    number: number;
-    size: number;
-    totalItems: number;
-    totalPages: number;
-  };
+  page: PageMeta;
 }
 
 export interface OrderFilterParams {
   q?: string;
   status?: OrderStatus | 'ALL';
-  statusDetail?: OrderStatusDetail | 'ALL';
   clientId?: string;
   page?: number;
   pageSize?: number;
-  sort?: 'updatedAt_desc' | 'submittedAt_desc' | 'reference_asc' | 'reference_desc';
+  sort?: 'updatedAt_desc' | 'submittedAt_desc' | 'reference_asc' | 'reference_desc' | 'clientName_asc';
+}
+
+export interface OrderLineInput {
+  productId: string;
+  quantity: number;
+}
+
+export interface NewClientInput {
+  name: string;
+  externalIdentifier?: string;
+  contactName: string;
+  phone: string;
+  email: string;
 }
 
 export interface CreateOrderInput {
+  /** Generated once per form, so a repeated send cannot create a second order. */
   clientRequestId: string;
   clientId: string | null;
-  newClient?: {
-    name: string;
-    externalIdentifier?: string;
-    contactName: string;
-    phone: string;
-    email: string;
-  };
+  newClient?: NewClientInput;
   onBehalfOfSalesmanId?: string;
-  source?: 'DIRECT' | 'MANUAL_FALLBACK';
   paperFormNumber?: string;
   delivery: DeliveryDetails;
   deliveryInstructions: string;
   notes: string;
-  lines: Array<{ productId: string; quantity: number }>;
-  capturedAt: string;
+  lines: OrderLineInput[];
 }
 
 export interface UpdateOrderDraftInput {
@@ -72,27 +81,41 @@ export interface UpdateOrderDraftInput {
   delivery: DeliveryDetails;
   deliveryInstructions: string;
   notes: string;
-  lines: Array<{ productId: string; quantity: number }>;
+  lines: OrderLineInput[];
 }
 
-export interface CreateClientInput {
-  name: string;
-  externalIdentifier?: string;
-  contactName: string;
-  phone: string;
-  email: string;
-  address: {
-    line1: string;
-    line2?: string;
-    city: string;
-    postcode: string;
-    country: string;
-  };
+export interface CreateClientInput extends NewClientInput {
+  address: DeliveryDetails;
 }
 
 export interface CreateClientResponse {
   client: Client;
   possibleDuplicates: Client[];
+}
+
+export interface AccountReviewDecisionInput {
+  decision: 'RELEASE' | 'HOLD';
+  reasonCode: string;
+  reasonText: string;
+}
+
+export interface CreditDecisionInput {
+  decision: 'APPROVED' | 'REJECTED';
+  reasonCode: string;
+  reasonText: string;
+}
+
+export interface PickLineInput {
+  orderItemId: string;
+  quantityPicked: number;
+}
+
+export interface SubmitCheckInput {
+  result: 'PASS' | 'FAIL';
+  /** Both required when the result is FAIL. */
+  reasonCode?: string;
+  reasonText?: string;
+  lines: Array<{ orderItemId: string; actualQty: number }>;
 }
 
 export interface OrderService {
@@ -116,7 +139,7 @@ export interface SalesAdminService {
   decideAccountReview(
     actorId: string,
     orderId: string,
-    input: { decision: 'RELEASE' | 'HOLD'; reasonCode: string; reasonText: string },
+    input: AccountReviewDecisionInput,
   ): Promise<OrderSummaryView>;
   getPendingRejections(actorId: string): Promise<Array<{ order: OrderSummaryView; assessment: CreditAssessment }>>;
   issueRejectionNotice(actorId: string, orderId: string, customNotes?: string): Promise<OrderSummaryView>;
@@ -128,15 +151,15 @@ export interface CreditService {
   submitCreditDecision(
     actorId: string,
     orderId: string,
-    input: { decision: 'APPROVED' | 'REJECTED'; reasonCode: string; reasonText: string },
+    input: CreditDecisionInput,
   ): Promise<OrderSummaryView>;
 }
 
 export interface ClientFileService {
   getPendingClientFiles(actorId: string): Promise<Array<{ order: OrderSummaryView; client: Client; clientFile: ClientFile; creditAssessment: CreditAssessment }>>;
   getAllClientFiles(actorId: string): Promise<Array<{ client: Client; clientFile: ClientFile }>>;
-  saveClientFileProgress(actorId: string, orderId: string, data: ClientFile['data']): Promise<ClientFile>;
-  completeClientFile(actorId: string, orderId: string, data: ClientFile['data']): Promise<OrderSummaryView>;
+  saveClientFileProgress(actorId: string, orderId: string, data: ClientFileData): Promise<ClientFile>;
+  completeClientFile(actorId: string, orderId: string, data: ClientFileData): Promise<OrderSummaryView>;
 }
 
 export interface WarehouseService {
@@ -144,19 +167,14 @@ export interface WarehouseService {
   confirmPick(
     actorId: string,
     orderId: string,
-    lines: Array<{ orderItemId: string; quantityPicked: number; batchNo?: string | null; expiryDate?: string | null }>,
+    lines: PickLineInput[],
   ): Promise<WarehousePick>;
   getCheckQueue(actorId: string): Promise<Array<{ order: OrderSummaryView; latestPick: WarehousePick; previousChecks: WarehouseCheck[] }>>;
   getCheckHistory(actorId: string): Promise<Array<{ order: OrderSummaryView; check: WarehouseCheck }>>;
   submitCheck(
     actorId: string,
     orderId: string,
-    input: {
-      result: 'PASS' | 'FAIL';
-      reasonCode?: string;
-      reasonText?: string;
-      lines: Array<{ orderItemId: string; expectedQty: number; actualQty: number; reasonCode?: string }>;
-    },
+    input: SubmitCheckInput,
   ): Promise<{ order: OrderSummaryView; check: WarehouseCheck; escalationRaised: boolean }>;
   getDispatchQueue(actorId: string): Promise<Array<{ order: OrderSummaryView; latestCheck: WarehouseCheck }>>;
   confirmDispatch(actorId: string, orderId: string): Promise<DispatchRecord>;
@@ -172,32 +190,39 @@ export interface ReportSummary {
   totalOrders: number;
   byStatus: Record<OrderStatus, number>;
   pendingCredit: number;
+  /** The part of pendingCredit that still needs a decision. The rest waits for a client file. */
+  awaitingCreditDecision: number;
   awaitingWarehouse: number;
   dispatchedCount: number;
   invoicedCount: number;
   openTasksCount: number;
+  openTasksByType: Array<{ type: WorkflowTaskType; count: number }>;
   heldOrdersCount: number;
   failedChecksTotal: number;
+  checksTotal: number;
+  /** Only orders that a person had to release. Automatic releases take no time. */
   avgSubmitToReleaseMinutes: number | null;
   avgReleaseToDispatchMinutes: number | null;
   checkFailureReasons: Array<{ code: string; label: string; count: number }>;
+  dailyVolume: Array<{ label: string; value: number; secondaryValue: number }>;
 }
 
 export interface AdminService {
-  getUsers(): Promise<UserRecord[]>;
+  getUsers(actorId: string): Promise<UserRecord[]>;
   updateOwnProfile(
     actorId: string,
     patch: Partial<Pick<UserRecord, 'displayName' | 'phone' | 'jobTitle' | 'department' | 'branch'>>,
   ): Promise<UserRecord>;
-  recordLogin(userId: string): Promise<UserRecord>;
   updateUserStatus(actorId: string, userId: string, status: UserStatus): Promise<UserRecord>;
   assignUserRoles(actorId: string, userId: string, roles: RoleCode[]): Promise<UserRecord>;
-  getRolePermissionsMatrix(): Promise<Record<RoleCode, PermissionCode[]>>;
+  getRolePermissionsMatrix(): Promise<Record<RoleCode, readonly PermissionCode[]>>;
   getConfig(): Promise<SystemConfigSettings>;
   updateConfig<K extends keyof SystemConfigSettings>(actorId: string, key: K, value: SystemConfigSettings[K]): Promise<SystemConfigSettings>;
   getReasonCodes(): Promise<ReasonCode[]>;
-  addReasonCode(actorId: string, input: Omit<ReasonCode, 'id' | 'active'>): Promise<ReasonCode>;
-  getAuditLogs(orderId?: string): Promise<AuditLogEntry[]>;
+  getAuditLogs(
+    actorId: string,
+    filters?: { entityId?: string; entityType?: AuditLogEntry['entityType'] },
+  ): Promise<AuditLogEntry[]>;
 }
 
 export interface NotificationService {
@@ -205,5 +230,19 @@ export interface NotificationService {
   getNotifications(actorId: string): Promise<AppNotification[]>;
   markNotificationRead(actorId: string, notificationId: string): Promise<void>;
   markAllRead(actorId: string): Promise<void>;
+}
+
+export interface ReportService {
   getReportSummary(actorId: string): Promise<ReportSummary>;
+}
+
+/**
+ * Authentication boundary. The prototype picks a demo user; the real adapter will call the API's
+ * session endpoints, and the acting user will then come from the session, not from an argument.
+ */
+export interface DemoSessionService {
+  getDemoUsers(): Promise<UserRecord[]>;
+  startSession(userId: string): Promise<UserRecord>;
+  resetDemoData(): Promise<void>;
+  setOutage(on: boolean): Promise<void>;
 }
