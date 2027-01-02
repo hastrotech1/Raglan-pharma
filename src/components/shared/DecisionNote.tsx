@@ -7,8 +7,8 @@ import { cn } from '@/src/lib/utils';
 export function DecisionNote({ id, children, className }: { id: DecisionId; children?: ReactNode; className?: string }) {
   return (
     <p className={cn('text-xs text-slate-600', className)}>
-      <span className="font-semibold text-warning">Subject to Raglan approval.</span> {children ?? DECISION_BY_ID[id].prototypeDefault}{' '}
-      <Link to={`/demo-guide#${id}`} className="font-semibold whitespace-nowrap text-brand underline underline-offset-2">
+      <span className="font-semibold text-warning">Subject to Raglan approval.</span> {children ?? DECISION_BY_ID[id].currentBehaviour}{' '}
+      <Link to={`/guide#${id}`} className="font-semibold whitespace-nowrap text-brand underline underline-offset-2">
         {id}
       </Link>
     </p>

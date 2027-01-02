@@ -15,7 +15,7 @@ import type {
   ClientFileService,
   ClientService,
   CreditService,
-  DemoSessionService,
+  SessionService,
   InvoiceService,
   NotificationService,
   OrderService,
@@ -28,7 +28,7 @@ import type {
  * The one place that chooses an implementation. For Stage 5, write HTTP adapters for the same
  * contracts (calling /api/v1) and swap them in here. Feature code stays as it is.
  */
-export const sessionService: DemoSessionService = {
+export const sessionService: SessionService = {
   ...asRemote(authMock),
   // Not a request: it must return its stop function at once, not a promise.
   onChangedElsewhere: authMock.onChangedElsewhere,

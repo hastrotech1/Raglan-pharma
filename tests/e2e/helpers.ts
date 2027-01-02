@@ -34,19 +34,25 @@ const SHORT: Partial<Record<Role, string>> = {
   'Warehouse Supervisor': 'Supervisor',
   'System Administrator': 'System Admin',
 };
-export const roleSelector = (page: Page, role: Role) => page.getByRole('button', { name: new RegExp(`^Demo role ${SHORT[role] ?? role} ?,`) });
+export const roleSelector = (page: Page, role: Role) => page.getByRole('button', { name: new RegExp(`^Role ${SHORT[role] ?? role} ?,`) });
 export type Role = (typeof ROLES)[number];
 
-/** Signs in with one of the demo accounts on the login page. */
+export const openDirectory = (page: Page) => page.getByRole('button', { name: /Browse directory/ }).click();
+/** The first account with this role. The role comes last in the button's name. */
+export const directoryAccount = (page: Page, role: Role) =>
+  page.getByRole('list', { name: 'Directory accounts' }).getByRole('button', { name: new RegExp(`${SHORT[role] ?? role}$`) }).first();
+
+/** Signs in with one of the accounts in the directory. */
 export async function begin(page: Page, role: Role) {
   await page.goto('/login');
-  await page.getByRole('main').getByRole('button', { name: new RegExp(`^${role}`) }).first().click();
+  await openDirectory(page);
+  await directoryAccount(page, role).click();
   await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();
 }
 
 /** Changes role with the selector in the top bar. */
 export async function become(page: Page, role: Role) {
-  await page.getByRole('button', { name: /^Demo role/ }).click();
+  await page.getByRole('button', { name: /^Role .*Change role$/ }).click();
   await page.getByRole('menuitemradio', { name: new RegExp(`^${role}`) }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();
   await expect(roleSelector(page, role)).toBeVisible();
@@ -64,7 +70,7 @@ export async function finishOrder(page: Page, products: Array<[string, number]>)
   }
   await page.getByRole('button', { name: 'Review order' }).click();
   await page.getByRole('button', { name: 'Submit order' }).click();
-  const title = page.getByRole('heading', { level: 1, name: /^DEMO-/ });
+  const title = page.getByRole('heading', { level: 1, name: /^ORD-/ });
   await expect(title).toBeVisible();
   return ((await title.textContent()) ?? '').split(',')[0];
 }

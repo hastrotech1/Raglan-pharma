@@ -20,8 +20,8 @@ export default function CreditControlDashboard() {
         label="Credit Control numbers"
         stats={[
           { label: 'Waiting for a decision', value: queue.data?.length ?? '…', to: '/credit', attention: Boolean(queue.data?.length) },
-          { label: 'Approved (simulated)', value: decided('APPROVED'), to: '/credit?tab=history' },
-          { label: 'Rejected (simulated)', value: decided('REJECTED'), to: '/credit?tab=history' },
+          { label: 'Approved', value: decided('APPROVED'), to: '/credit?tab=history' },
+          { label: 'Rejected', value: decided('REJECTED'), to: '/credit?tab=history' },
         ]}
       />
       <div className="grid gap-6 lg:grid-cols-2">

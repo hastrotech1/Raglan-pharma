@@ -22,7 +22,7 @@ export default function SystemAdminDashboard() {
       <StatStrip
         label="Administration numbers"
         stats={[
-          { label: 'Active demo users', value: active ?? '…', to: '/admin' },
+          { label: 'Active users', value: active ?? '…', to: '/admin' },
           { label: 'Disabled', value: users.data && active !== undefined ? users.data.length - active : '…', to: '/admin' },
           { label: 'Roles', value: ROLE_DEFINITIONS.length, to: '/admin?tab=permissions' },
           { label: 'Audit events', value: audit.data?.length ?? '…', to: '/admin?tab=audit' },

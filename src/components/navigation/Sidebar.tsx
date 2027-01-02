@@ -4,14 +4,14 @@ import { useQuery } from '@tanstack/react-query';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { m } from 'motion/react';
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
-import { navForRole, type NavItem } from '@/src/app/config/navigation';
+import { navForUser, type NavItem } from '@/src/app/config/navigation';
 import { useSession } from '@/src/app/providers/SessionContext';
 import { useFocusReturn } from '@/src/hooks/useFocusReturn';
 import { cn } from '@/src/lib/utils';
 import { readStored, writeStored } from '@/src/lib/storage';
 import { notificationService } from '@/src/services';
 
-const COLLAPSED_KEY = 'raglan-oms-demo-sidebar-collapsed';
+const COLLAPSED_KEY = 'raglan-oms-sidebar-collapsed';
 const GROUPS: NavItem['group'][] = ['Work', 'Records', 'More'];
 
 export function useUnreadCount(): number {
@@ -24,9 +24,9 @@ export function useUnreadCount(): number {
 }
 
 function NavLinks({ collapsed = false }: { collapsed?: boolean }) {
-  const { activeRole } = useSession();
+  const { activeUser } = useSession();
   const unread = useUnreadCount();
-  const items = navForRole(activeRole);
+  const items = navForUser(activeUser);
 
   return (
     <nav aria-label="Main" className="flex-1 overflow-x-hidden overflow-y-auto px-3 py-4">
@@ -84,7 +84,7 @@ export function DesktopSidebar() {
       className="on-brand hidden shrink-0 bg-brand-dark text-white no-print lg:block"
     >
       <div className="sticky top-0 flex h-screen flex-col">
-        <div className="flex h-[88px] items-center border-b border-white/15 px-5">
+        <div className="flex h-14 items-center border-b border-white/15 px-5">
           {collapsed ? (
             <p className="text-lg font-bold" aria-label="Raglan Pharmaceuticals">
               R
@@ -92,7 +92,7 @@ export function DesktopSidebar() {
           ) : (
             <div className="whitespace-nowrap">
               <p className="font-bold">Raglan Pharmaceuticals</p>
-              <p className="text-xs text-emerald-100">Order management prototype</p>
+              <p className="text-xs text-emerald-100">Order Management System</p>
             </div>
           )}
         </div>

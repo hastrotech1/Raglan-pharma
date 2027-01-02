@@ -1,7 +1,7 @@
 import type { MockDatabaseState } from '@/src/mock/types/database';
 import type { AuditLogEntry, OrderStatus, OrderStatusHistoryEntry } from '@/src/types/domain';
 
-const SYSTEM = { id: 'system', name: 'Workflow engine (simulated)', type: 'SYSTEM' as const };
+const SYSTEM = { id: 'system', name: 'Workflow engine', type: 'SYSTEM' as const };
 
 /**
  * Writes the status history and audit trail that each seeded order implies, from its own picks,
@@ -90,12 +90,12 @@ export function deriveHistory(state: MockDatabaseState): {
         'DISPATCH_ORDER',
         { id: dispatch.dispatchedByUserId, name: dispatch.dispatchedByName, type: 'USER' },
         dispatch.dispatchedAt,
-        `Simulated dispatch ${dispatch.dispatchReference}.`,
+        `Dispatch ${dispatch.dispatchReference}.`,
       );
     }
     const invoice = state.invoices.find((i) => i.orderId === order.id);
     if (invoice) {
-      move('INVOICED', 'GENERATE_INVOICE', person('u-ledger-1'), invoice.generatedAt, `Mock invoice ${invoice.invoiceNumber}.`);
+      move('INVOICED', 'GENERATE_INVOICE', person('u-ledger-1'), invoice.generatedAt, `Invoice ${invoice.invoiceNumber}.`);
     }
   }
 

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
@@ -35,11 +36,15 @@ function PickForm({ order, failedCheck, onDone }: { order: OrderSummaryView; fai
     resolver: zodResolver(schema),
     defaultValues: { lines: order.lines.map((l) => ({ orderItemId: l.id, ordered: l.quantity, picked: '' })) },
   });
+  const [shortage, setShortage] = useState<'split' | 'keep'>('split');
   const { fields } = useFieldArray({ control, name: 'lines' });
   const short = watch('lines').some((l) => /^\d+$/.test(l.picked) && Number(l.picked) < l.ordered);
   const confirm = useAction({
-    run: (lines: PickLineInput[]) => warehouseService.confirmPick(activeUser.id, order.id, lines),
-    success: () => ({ title: `${order.reference} picked`, description: 'It is waiting for a supervisor check.' }),
+    run: (lines: PickLineInput[]) => warehouseService.confirmPick(activeUser.id, order.id, lines, short && shortage === 'split'),
+    success: ({ backOrderReference }) => ({
+      title: `${order.reference} picked`,
+      description: backOrderReference ? `The shortage is on back order ${backOrderReference}.` : 'It is waiting for a supervisor check.',
+    }),
     failureTitle: 'Pick not confirmed',
     onSuccess: onDone,
   });
@@ -95,7 +100,20 @@ function PickForm({ order, failedCheck, onDone }: { order: OrderSummaryView; fai
       </ul>
       {short && (
         <Notice tone="warning" title="Less than ordered">
-          <p>You can confirm a short pick, but the supervisor check will not pass.</p>
+          <fieldset className="mt-1 space-y-1">
+            <legend>What should happen to the rest?</legend>
+            {(
+              [
+                ['split', 'Send what was picked and put the rest on a back order'],
+                ['keep', 'Keep the order whole. The check will fail and it comes back here'],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className="flex min-h-11 cursor-pointer items-center gap-2.5 font-semibold">
+                <input type="radio" name="shortage" className="h-4 w-4 shrink-0 accent-brand" checked={shortage === value} onChange={() => setShortage(value)} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
           <DecisionNote id="OD-12" className="mt-1" />
         </Notice>
       )}
@@ -127,9 +145,11 @@ export default function WarehousePickPage() {
                     key={order.id}
                     order={order}
                     action={
-                      <Button size="lg" className="w-full sm:w-auto" onClick={() => select(order.id)}>
-                        {isRepick ? 'Re-pick' : 'Pick'}
-                      </Button>
+                      (order.allowedActions.includes('pick') || order.allowedActions.includes('re-pick')) && (
+                        <Button size="lg" className="w-full sm:w-auto" onClick={() => select(order.id)}>
+                          {isRepick ? 'Re-pick' : 'Pick'}
+                        </Button>
+                      )
                     }
                   >
                     <p>

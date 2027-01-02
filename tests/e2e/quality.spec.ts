@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { AMOX, begin, expect, finishOrder, goTo, row, ROLES, test } from './helpers';
+import { AMOX, begin, directoryAccount, expect, finishOrder, goTo, openDirectory, row, ROLES, test } from './helpers';
 
 const settled = async (page: Page) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -27,6 +27,7 @@ test.describe('every page of every role', () => {
       for (const path of paths) {
         await page.goto(path);
         await settled(page);
+        await expect.soft(page.locator('body'), path).not.toContainText(/\bdemo|mock|simulat|prototype|illustrative/i);
         await scan(page);
         for (const width of [768, 375]) {
           await page.setViewportSize({ width, height: 800 });
@@ -61,7 +62,7 @@ test.describe('every page of every role', () => {
   test('the login page is accessible, and fits a phone', async ({ page }) => {
     await page.goto('/login');
     await settled(page);
-    await page.getByText('Guided scenarios').click();
+    await openDirectory(page);
     await scan(page);
     await page.setViewportSize({ width: 375, height: 740 });
     expect(await overflow(page)).toBeLessThanOrEqual(0);
@@ -70,7 +71,8 @@ test.describe('every page of every role', () => {
 
 test('a pick can be done with the keyboard alone', async ({ page }) => {
   await page.goto('/login');
-  const card = page.getByRole('main').getByRole('button', { name: /^Warehouse Team Member/ }).first();
+  await openDirectory(page);
+  const card = directoryAccount(page, 'Warehouse Team Member');
   await card.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();
@@ -82,7 +84,7 @@ test('a pick can be done with the keyboard alone', async ({ page }) => {
   await expect(page.getByRole('main')).toBeFocused();
 
   await page.goto('/warehouse/pick');
-  const open = row(page, 'DEMO-0023').getByRole('button', { name: 'Pick' });
+  const open = row(page, 'ORD-0023').getByRole('button', { name: 'Pick' });
   await open.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
@@ -101,7 +103,7 @@ test('a pick can be done with the keyboard alone', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(dialog.getByRole('textbox').first()).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('DEMO-0023 picked')).toBeVisible();
+  await expect(page.getByText('ORD-0023 picked')).toBeVisible();
 });
 
 test.describe('on a phone', () => {
@@ -111,7 +113,7 @@ test.describe('on a phone', () => {
     await begin(page, 'Salesman');
     await page.getByRole('button', { name: 'Open menu' }).tap();
     await page.getByRole('dialog').getByRole('link', { name: 'New order' }).tap();
-    await page.getByRole('combobox', { name: /^Client/ }).selectOption({ label: 'Quillfeather Pharmacy (Demo)' });
+    await page.getByRole('combobox', { name: /^Client/ }).selectOption({ label: 'Quillfeather Pharmacy' });
     await finishOrder(page, [[AMOX, 3]]);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
@@ -126,17 +128,6 @@ test('reduced motion removes movement', async ({ browser }) => {
   const seconds = await page.getByRole('dialog').evaluate((d) => parseFloat(getComputedStyle(d).animationDuration));
   expect(seconds).toBeLessThan(0.02);
   await context.close();
-});
-
-test('an outage shows an error, and turning it off recovers', async ({ page }) => {
-  await begin(page, 'Manager');
-  await goTo(page, 'Orders');
-  await page.getByRole('button', { name: 'Demo controls' }).click();
-  await page.getByRole('menuitemcheckbox', { name: /Simulate an outage/ }).click();
-  await expect(page.getByRole('alert').first()).toContainText('unavailable');
-  await page.getByRole('button', { name: 'Demo controls' }).click();
-  await page.getByRole('menuitemcheckbox', { name: /Simulate an outage/ }).click();
-  await expect(page.getByRole('main')).toContainText('DEMO-0027');
 });
 
 test('the first load leaves out other pages', async ({ page }) => {

@@ -23,7 +23,7 @@ export default function SalesLedgerDashboard() {
           { label: 'Client files to complete', value: files.data?.length ?? '…', hint: 'Each one holds back an order', to: '/client-files', attention: Boolean(files.data?.length) },
           { label: 'Ready to invoice', value: waiting.data?.length ?? '…', to: '/invoices' },
           { label: 'Invoice problems', value: problems ?? '…', to: '/invoices', attention: Boolean(problems) },
-          { label: 'Mock invoices', value: invoices.data?.length ?? '…', to: '/invoices?tab=all' },
+          { label: 'Invoices', value: invoices.data?.length ?? '…', to: '/invoices?tab=all' },
         ]}
       />
       <div className="grid gap-6 lg:grid-cols-2">
@@ -69,7 +69,7 @@ export default function SalesLedgerDashboard() {
           </QueryView>
         </Section>
       </div>
-      <Section title="Latest mock invoices" description="Placeholder prices. No tax is included (OD-09)." flush>
+      <Section title="Latest invoices" description="Prices are not final. No tax is included (OD-09)." flush>
         <QueryView query={invoices}>
           {(items) => (
             <WorkList>

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { seesWarehouseViewOnly } from '@/src/app/config/permissions';
 import { useSession } from '@/src/app/providers/SessionContext';
 import { Notice } from '@/src/components/feedback/Notice';
 import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
@@ -11,6 +12,7 @@ import { OrderProgress } from '@/src/components/shared/StatusBadge';
 import { DataTable } from '@/src/components/tables/DataTable';
 import { Button, ButtonLink } from '@/src/components/ui/Button';
 import { Dialog, DialogClose, DialogContent } from '@/src/components/ui/Dialog';
+import { CancelOrderDialog } from '@/src/features/orders/components/CancelOrderDialog';
 import { OrderPath } from '@/src/features/orders/components/OrderPath';
 import { OrderTimeline } from '@/src/features/orders/components/OrderTimeline';
 import { WarehouseRecords } from '@/src/features/orders/components/WarehouseRecords';
@@ -30,6 +32,7 @@ const ACTIONS: Partial<Record<OrderAllowedAction, { label: string; to: (orderId:
   're-pick': { label: 'Re-pick order', to: (id) => `/warehouse/pick?order=${id}` },
   check: { label: 'Check order', to: (id) => `/warehouse/check?order=${id}` },
   dispatch: { label: 'Dispatch order', to: () => '/warehouse/dispatch' },
+  'release-back-order': { label: 'Release back order', to: () => '/sales-admin?tab=back-orders' },
   'generate-invoice': { label: 'Produce invoice', to: () => '/invoices' },
 };
 
@@ -37,8 +40,9 @@ function OrderDetail({ bundle }: { bundle: OrderDetailBundle }) {
   const navigate = useNavigate();
   const { activeUser, hasPermission } = useSession();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const { order, client, creditAssessment, rejectionNotice, accountReview, pickList, picks, checks, dispatch, invoice, invoiceAttempts } = bundle;
-  const warehouseView = hasPermission('order:read:released');
+  const warehouseView = seesWarehouseViewOnly(activeUser);
   const failedInvoice = order.hasOpenInvoiceException ? invoiceAttempts.filter((a) => a.outcome === 'FAILURE').at(-1) : undefined;
   const subtotal = order.lines.reduce((sum, l) => sum + Number(l.unitPriceSnapshot ?? 0) * l.quantity, 0);
 
@@ -52,12 +56,22 @@ function OrderDetail({ bundle }: { bundle: OrderDetailBundle }) {
     ['Salesman', order.salesmanName],
     ['Submitted', formatDateTime(order.submittedAt)],
     ...(order.source === 'MANUAL_FALLBACK' ? ([['Entered from paper', order.paperFormNumber || 'No form number']] as Array<[string, string]>) : []),
+    ...(order.backOrderOfId
+      ? ([
+          [
+            'Back order of',
+            <Link key="original" to={`/orders/${order.backOrderOfId}`} className="text-brand underline underline-offset-2">
+              Original order
+            </Link>,
+          ],
+        ] as Array<[string, ReactNode]>)
+      : []),
     ...(pickList ? ([['Pick list', pickList.reference]] as Array<[string, string]>) : []),
     ...(dispatch ? ([['Dispatch', dispatch.dispatchReference]] as Array<[string, string]>) : []),
     ...(invoice
       ? ([
           [
-            'Mock invoice',
+            'Invoice',
             hasPermission('invoice:read') ? (
               <Link key="invoice" to={`/invoices?tab=all&invoice=${invoice.id}`} className="text-brand underline underline-offset-2">
                 {invoice.invoiceNumber}
@@ -82,6 +96,16 @@ function OrderDetail({ bundle }: { bundle: OrderDetailBundle }) {
                 Delete draft
               </Button>
             )}
+            {order.allowedActions.includes('cancel') && (
+              <Button variant="outlineDanger" size="lg" onClick={() => setCancelling(true)}>
+                Cancel order
+              </Button>
+            )}
+            {order.allowedActions.includes('amend') && (
+              <ButtonLink variant="secondary" size="lg" to={`/orders/${order.id}/change`}>
+                Change order
+              </ButtonLink>
+            )}
             {order.allowedActions.map((action) => {
               const target = ACTIONS[action];
               return (
@@ -100,14 +124,28 @@ function OrderDetail({ bundle }: { bundle: OrderDetailBundle }) {
         <OrderPath order={order} />
       </Section>
 
-      {order.holdState !== 'NONE' && (
+      {order.cancelled && (
+        <Notice title="Cancelled">
+          <p>{order.cancelled.reason}</p>
+          <p className="text-xs">
+            {order.cancelled.byName}, {formatDateTime(order.cancelled.at)}
+          </p>
+        </Notice>
+      )}
+      {order.holdState === 'AWAITING_STOCK' && (
+        <Notice tone="warning" title="Waiting for stock">
+          <p>{order.holdReason} It is released when enough stock is recorded.</p>
+          <DecisionNote id="OD-12" className="mt-1" />
+        </Notice>
+      )}
+      {(order.holdState === 'HELD' || order.holdState === 'AWAITING_ACCOUNT_REVIEW') && (
         <Notice tone="warning" title={order.holdState === 'HELD' ? 'On hold' : 'Waiting for Sales Administration'}>
           <p>{order.holdReason}</p>
           <DecisionNote id="OD-10" className="mt-1">How a held order leaves hold is undecided.</DecisionNote>
         </Notice>
       )}
       {creditAssessment?.decision === 'REJECTED' && (
-        <Notice tone="danger" title="Rejected (simulated decision)">
+        <Notice tone="danger" title="Rejected">
           <p>{creditAssessment.reasonText}</p>
           <p className="text-xs">
             {creditAssessment.decidedByName}, {formatDateTime(creditAssessment.decidedAt)}
@@ -149,7 +187,7 @@ function OrderDetail({ bundle }: { bundle: OrderDetailBundle }) {
             />
             {!warehouseView && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3">
-                <DecisionNote id="OD-09">Placeholder prices, no tax.</DecisionNote>
+                <DecisionNote id="OD-09">Prices are not final. Tax is not included.</DecisionNote>
                 <p className="text-sm">
                   Subtotal <strong className="ml-1 tabular-nums">{formatMoney(subtotal)}</strong>
                 </p>
@@ -207,6 +245,9 @@ function OrderDetail({ bundle }: { bundle: OrderDetailBundle }) {
         </div>
       </div>
 
+      <Dialog open={cancelling} onOpenChange={setCancelling}>
+        {cancelling && <CancelOrderDialog order={order} onClose={() => setCancelling(false)} />}
+      </Dialog>
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent title="Delete this draft?" description={`The draft for ${order.clientName} will be removed.`}>
           <div className="flex justify-end gap-3">

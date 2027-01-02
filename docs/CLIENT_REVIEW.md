@@ -1,30 +1,32 @@
 # Client review guide
 
-For the person showing the prototype to Raglan. The [README](../README.md) says how to run it.
+For the person showing the system to Raglan. The [README](../README.md) says how to run it.
 
 ## Before the session
 
-- Reset the data from **Demo controls**.
+- Reset the data from **Preferences**.
 - Say at the start that nothing is real and that no rule on screen is agreed unless Raglan confirms it.
-- Look for "Subject to Raglan approval". It marks each place where the prototype stands in for an open decision.
+- Look for "Subject to Raglan approval". It marks each place where the system stands in for an open decision.
 
 ## Known limitations
 
 **Not in this stage**
 
 - No server, database or real sign-in. Data lives in one browser, so two people cannot work on the same orders.
-- The login page is simulated. Every demo account shares one published password, and anyone can switch to any role.
+- Signing in is not secure. Every account shares one published password, and anyone can switch to any role.
 - No email, courier, accounting or stock connection.
-- No offline order capture (OD-25), barcode scanning (OD-06), document upload (OD-24), or batch and expiry capture (OD-16).
+- No offline order capture (OD-25), barcode scanning (OD-06), or batch and expiry capture (OD-16).
 
 **Simplified**
 
 - Invoices are produced by hand so that the step can be seen. The proposed system would do it at dispatch.
 - Invoices show a subtotal of placeholder prices, with no tax or total (OD-09).
-- A demo flag on one client stands in for all existing-account checks (OD-04).
-- Stock levels are not shown. Any quantity can be ordered.
-- Submitted orders cannot be changed or cancelled (OD-17).
-- The clock starts on 14 December 2026 and moves forward with each action, so every demonstration looks the same.
+- A flag on one client stands in for all existing-account checks (OD-04).
+- Stock is a single count for each product. Ordering more than is free gives a warning, and the picker can back-order the shortage (OD-12).
+- Client documents are kept only in the browser where they were added, and none is required (OD-24).
+- Submitted orders can be changed or cancelled until picking starts (OD-17). A cancelled order is stored as Rejected, because the BRD fixes nine statuses.
+- Password reset codes appear on screen, because no email is sent.
+- The clock starts on 14 December 2026 and moves forward with each action, so every run looks the same.
 
 **Not yet tested**
 

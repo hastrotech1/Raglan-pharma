@@ -1,4 +1,4 @@
-import { permissionsForRoles } from '@/src/app/config/permissions';
+import { permissionsFor, seesOwnRecordsOnly } from '@/src/app/config/permissions';
 import { nextId } from '@/src/mock/store/database';
 import { problem } from '@/src/mock/store/network';
 import type { MockDatabaseState } from '@/src/mock/types/database';
@@ -11,6 +11,8 @@ import type {
   OrderStatusDetail,
   OrderSummaryView,
   PermissionCode,
+  Product,
+  ProductView,
   RoleCode,
   UserRecord,
   WarehousePick,
@@ -19,19 +21,19 @@ import type {
 
 /** Shared workflow rules for the mock services. BRL numbers refer to the BRD's business rules. */
 
-const SYSTEM_ACTOR = { id: 'system', displayName: 'Workflow engine (simulated)' };
+const SYSTEM_ACTOR = { id: 'system', displayName: 'Workflow engine' };
 type Actor = Pick<UserRecord, 'id' | 'displayName'>;
 
 export function getActor(state: MockDatabaseState, actorId: string): UserRecord {
   const user = state.users.find((u) => u.id === actorId);
   if (!user || user.status !== 'ACTIVE') {
-    throw problem(401, 'UNAUTHENTICATED', 'Demo user unavailable', 'This demo user is disabled or missing. Choose another role.');
+    throw problem(401, 'UNAUTHENTICATED', 'User unavailable', 'This user is disabled or missing. Choose another role.');
   }
   return user;
 }
 
 export function can(user: UserRecord, permission: PermissionCode): boolean {
-  return permissionsForRoles(user.roles).has(permission);
+  return permissionsFor(user).has(permission);
 }
 
 export function requirePermission(user: UserRecord, permission: PermissionCode): void {
@@ -212,6 +214,29 @@ export function releaseToWarehouse(
   notify(state, order, { role: 'WAREHOUSE_TEAM' }, 'ORDER_RELEASED', `Ready to pick: ${order.reference}`, `Pick list ${step.pickListReference} is in the picking queue.`);
 }
 
+// ---------------------------------------------------------------- stock
+
+/** Units that submitted orders will still take. A back order claims nothing until it is released. */
+function reservedUnits(state: MockDatabaseState, productId: string): number {
+  return state.orders
+    .filter((o) => !o.deletedAt && ['SUBMITTED', 'PENDING_CREDIT_APPROVAL', 'RELEASED', 'PICKED', 'CHECKED'].includes(o.status) && o.holdState !== 'AWAITING_STOCK')
+    .flatMap((o) => o.lines)
+    .filter((l) => l.productId === productId)
+    .reduce((sum, l) => sum + l.quantity, 0);
+}
+
+export function toProductView(state: MockDatabaseState, product: Product): ProductView {
+  const reserved = reservedUnits(state, product.id);
+  return { ...product, reserved, available: Math.max(0, product.stockOnHand - reserved) };
+}
+
+export function isInStock(state: MockDatabaseState, order: Order): boolean {
+  return order.lines.every((line) => {
+    const product = state.products.find((p) => p.id === line.productId);
+    return product !== undefined && toProductView(state, product).available >= line.quantity;
+  });
+}
+
 // ---------------------------------------------------------------- views
 
 export function statusDetailOf(order: Order, state: MockDatabaseState): OrderStatusDetail {
@@ -219,12 +244,14 @@ export function statusDetailOf(order: Order, state: MockDatabaseState): OrderSta
     case 'DRAFT':
       return 'DRAFT';
     case 'SUBMITTED':
+      if (order.holdState === 'AWAITING_STOCK') return 'AWAITING_STOCK';
       return order.holdState === 'HELD' ? 'ON_HOLD' : 'AWAITING_ACCOUNT_REVIEW';
     case 'PENDING_CREDIT_APPROVAL':
       return state.creditAssessments.some((a) => a.orderId === order.id && a.decision === 'APPROVED')
         ? 'AWAITING_CLIENT_FILE'
         : 'AWAITING_CREDIT_DECISION';
     case 'REJECTED':
+      if (order.cancelled) return 'CANCELLED';
       return hasOpenTask(state, order.id, 'REJECTION_NOTICE') ? 'REJECTED_NOTICE_PENDING' : 'REJECTED';
     case 'RELEASED':
       return order.pickAttempt > 0 ? 'AWAITING_REPICK' : 'AWAITING_PICK';
@@ -247,13 +274,39 @@ export function ownsDraft(order: Order, actor: UserRecord): boolean {
   );
 }
 
+/** The salesman who looks after the client now. It differs from the order's once a client is moved. */
+export function salesmanFor(state: MockDatabaseState, order: Order): string {
+  return state.clients.find((c) => c.id === order.clientId)?.allocatedSalesmanId ?? order.salesmanId;
+}
+
+const isOwn = (state: MockDatabaseState, order: Order, actor: UserRecord) => order.salesmanId === actor.id || salesmanFor(state, order) === actor.id;
+
+/** Proposed cut-off for changes: until picking starts. Raglan has not decided it (OD-17). */
+const beforePicking = (order: Order) => ['SUBMITTED', 'PENDING_CREDIT_APPROVAL'].includes(order.status) || (order.status === 'RELEASED' && order.pickAttempt === 0);
+
+export function canAmend(order: Order, actor: UserRecord, state: MockDatabaseState): boolean {
+  // Credit was decided on the order as it stood, so it cannot change afterwards.
+  const decided = order.status === 'PENDING_CREDIT_APPROVAL' && state.creditAssessments.some((a) => a.orderId === order.id);
+  return can(actor, 'order:amend') && beforePicking(order) && !decided && (!seesOwnRecordsOnly(actor) || isOwn(state, order, actor));
+}
+
+export function canCancel(order: Order, actor: UserRecord, state: MockDatabaseState): boolean {
+  return can(actor, 'order:cancel') && beforePicking(order) && (!seesOwnRecordsOnly(actor) || isOwn(state, order, actor));
+}
+
 function allowedActionsFor(order: Order, actor: UserRecord, state: MockDatabaseState): OrderAllowedAction[] {
+  return [...nextStepsFor(order, actor, state), ...(canAmend(order, actor, state) ? (['amend'] as const) : []), ...(canCancel(order, actor, state) ? (['cancel'] as const) : [])];
+}
+
+function nextStepsFor(order: Order, actor: UserRecord, state: MockDatabaseState): OrderAllowedAction[] {
   switch (statusDetailOf(order, state)) {
     case 'DRAFT':
       return ownsDraft(order, actor) ? ['edit', 'delete', 'submit'] : [];
     case 'AWAITING_ACCOUNT_REVIEW':
     case 'ON_HOLD':
       return can(actor, 'account-review:decide') ? ['account-review'] : [];
+    case 'AWAITING_STOCK':
+      return can(actor, 'account-review:decide') ? ['release-back-order'] : [];
     case 'AWAITING_CREDIT_DECISION':
       return can(actor, 'credit:decide') ? ['credit-decision'] : [];
     case 'AWAITING_CLIENT_FILE':
@@ -272,6 +325,7 @@ function allowedActionsFor(order: Order, actor: UserRecord, state: MockDatabaseS
     case 'INVOICE_EXCEPTION':
       return can(actor, 'invoice:generate') ? ['generate-invoice'] : [];
     case 'REJECTED':
+    case 'CANCELLED':
     case 'COMPLETE':
       return [];
   }
@@ -279,10 +333,11 @@ function allowedActionsFor(order: Order, actor: UserRecord, state: MockDatabaseS
 
 const RELEASED_ONWARDS: OrderStatus[] = ['RELEASED', 'PICKED', 'CHECKED', 'DISPATCHED', 'INVOICED'];
 
-export function canReadOrder(order: Order, actor: UserRecord): boolean {
+export function canReadOrder(order: Order, actor: UserRecord, state: MockDatabaseState): boolean {
   if (order.deletedAt) return false;
   if (can(actor, 'order:read:all')) return true;
-  if (can(actor, 'order:read:own') && order.salesmanId === actor.id) return true;
+  // A draft is private to its owner. Once submitted, whoever looks after the client sees it too.
+  if (can(actor, 'order:read:own') && (order.salesmanId === actor.id || (order.status !== 'DRAFT' && isOwn(state, order, actor)))) return true;
   if (can(actor, 'credit:read') && order.clientTypeAtSubmission === 'NEW') return true;
   if (can(actor, 'invoice:read') || can(actor, 'order:read:released')) {
     if (RELEASED_ONWARDS.includes(order.status)) return true;

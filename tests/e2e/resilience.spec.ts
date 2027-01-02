@@ -2,7 +2,7 @@ import { test as plain, type Page } from '@playwright/test';
 import { begin, expect, goTo, test } from './helpers';
 
 const PRODUCTS = /\/assets\/ProductsPage.*\.js/;
-const CLIENT = 'Quillfeather Pharmacy (Demo)';
+const CLIENT = 'Quillfeather Pharmacy';
 
 // These use the plain test, because a blocked download always logs a console error.
 plain('a page that fails to download once opens by itself', async ({ page }) => {

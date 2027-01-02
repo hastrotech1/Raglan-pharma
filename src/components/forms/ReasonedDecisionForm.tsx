@@ -9,12 +9,12 @@ import { DialogClose } from '@/src/components/ui/Dialog';
 import { Select, Textarea } from '@/src/components/ui/FormControls';
 import { cn } from '@/src/lib/utils';
 import { adminService } from '@/src/services';
+import type { ReasonCodeCategory, ReasonOutcome } from '@/src/types/domain';
 
-export interface DecisionOption<T extends string> {
+export interface DecisionOption<T extends ReasonOutcome> {
   value: T;
   label: string;
   effect: string;
-  reasonCodes: string[];
   submitLabel: string;
   tone: 'primary' | 'destructive';
 }
@@ -26,12 +26,14 @@ const schema = z.object({
 });
 
 /** A person's decision with a reason. Nothing is preselected, so nobody approves by habit. */
-export function ReasonedDecisionForm<T extends string>({
+export function ReasonedDecisionForm<T extends ReasonOutcome>({
+  category,
   options,
   busy,
   note,
   onSubmit,
 }: {
+  category: ReasonCodeCategory;
   options: Array<DecisionOption<T>>;
   busy: boolean;
   note?: ReactNode;
@@ -81,12 +83,12 @@ export function ReasonedDecisionForm<T extends string>({
           </p>
         )}
       </fieldset>
-      <FormField label="Reason" required error={errors.reasonCode?.message} hint="Placeholder reasons. Raglan has not supplied its own.">
+      <FormField label="Reason" required error={errors.reasonCode?.message} hint="Reasons are subject to Raglan approval.">
         {(field) => (
           <Select {...field} {...register('reasonCode')}>
             <option value="">{option ? 'Choose a reason' : 'Choose a decision first'}</option>
             {reasons.data
-              ?.filter((r) => option?.reasonCodes.includes(r.code))
+              ?.filter((r) => r.category === category && r.outcome === option?.value)
               .map((r) => (
                 <option key={r.code} value={r.code}>
                   {r.label}

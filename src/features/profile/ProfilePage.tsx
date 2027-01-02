@@ -3,12 +3,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ROLE_BY_CODE } from '@/src/app/config/roles';
 import { useSession } from '@/src/app/providers/SessionContext';
-import { Notice } from '@/src/components/feedback/Notice';
 import { FormField } from '@/src/components/forms/FormField';
 import { PageHeader } from '@/src/components/layout/PageHeader';
 import { Facts, Section } from '@/src/components/layout/Section';
 import { Button } from '@/src/components/ui/Button';
 import { Input } from '@/src/components/ui/FormControls';
+import { ChangePassword } from '@/src/features/profile/ChangePassword';
 import { useAction } from '@/src/hooks/useAction';
 import { formatDateTime } from '@/src/lib/utils';
 import { adminService } from '@/src/services';
@@ -54,7 +54,7 @@ export default function ProfilePage() {
             </div>
           </form>
         </Section>
-        <Section title="Demo account" className="self-start">
+        <Section title="Account" className="self-start">
           <Facts
             items={[
               ['Email', activeUser.email],
@@ -62,8 +62,8 @@ export default function ProfilePage() {
               ['Last opened', formatDateTime(activeUser.lastLoginAt)],
             ]}
           />
-          <Notice className="mt-4">Passwords cannot be changed here. Every demo account shares one.</Notice>
         </Section>
+        <ChangePassword />
       </div>
     </>
   );

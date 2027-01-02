@@ -5,7 +5,7 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
-/** Demo timestamps are shown in UK time wherever the browser is. */
+/** Times are shown in UK time wherever the browser is. */
 const DATE: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' };
 const dateFormat = new Intl.DateTimeFormat('en-GB', DATE);
 const dateTimeFormat = new Intl.DateTimeFormat('en-GB', { ...DATE, hour: '2-digit', minute: '2-digit', hour12: false });

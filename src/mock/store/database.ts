@@ -2,7 +2,7 @@ import { createSeedState } from '@/src/mock/data';
 import type { MockDatabaseState } from '@/src/mock/types/database';
 
 /** Bump the suffix whenever the stored shape changes, so an old browser copy is ignored. */
-const STORAGE_KEY = 'raglan-oms-demo-data-v2';
+const STORAGE_KEY = 'raglan-oms-data-v3';
 const MINUTES_PER_ACTION = 6;
 
 let current: MockDatabaseState | null = null;
@@ -18,8 +18,24 @@ function storedText(): string | null {
   }
 }
 
+/** Fills in what data saved by an earlier version lacks, so nobody loses their work to an update. */
+function upgrade(stored: MockDatabaseState): MockDatabaseState {
+  const seed = createSeedState();
+  const knownReasons = new Set(stored.reasonCodes.map((r) => r.id));
+  return {
+    ...seed,
+    ...stored,
+    products: stored.products.map((p) => ({ ...p, stockOnHand: p.stockOnHand ?? seed.products.find((s) => s.id === p.id)?.stockOnHand ?? 0 })),
+    reasonCodes: [
+      ...stored.reasonCodes.map((r) => ({ ...r, outcome: r.outcome ?? seed.reasonCodes.find((s) => s.id === r.id)?.outcome })),
+      ...seed.reasonCodes.filter((r) => !knownReasons.has(r.id)),
+    ],
+    clientFiles: stored.clientFiles.map((f) => ({ ...f, documents: f.documents ?? [] })),
+  };
+}
+
 /**
- * Reads the demo dataset: memory while it is up to date, then browser storage, then a fresh seed.
+ * Reads the dataset: memory while it is up to date, then browser storage, then a fresh seed.
  * Load, change and save without an `await` in between, or another tab's work can be lost.
  */
 export function loadState(): MockDatabaseState {
@@ -30,7 +46,7 @@ export function loadState(): MockDatabaseState {
     if (text) {
       const stored = JSON.parse(text) as MockDatabaseState;
       if (Array.isArray(stored?.orders) && Array.isArray(stored?.users) && stored.sequences) {
-        current = stored;
+        current = upgrade(stored);
         return current;
       }
     }
@@ -48,7 +64,7 @@ export function saveState(state: MockDatabaseState): void {
     window.localStorage.setItem(STORAGE_KEY, text);
     currentText = text;
   } catch {
-    // Storage full or blocked. The demo still works for this visit, from memory.
+    // Storage full or blocked. The app still works for this visit, from memory.
     currentText = storedText();
   }
 }
@@ -69,7 +85,7 @@ export function resetState(): MockDatabaseState {
   return fresh;
 }
 
-/** Moves the demo clock forward and returns the new time. Call once per simulated action. */
+/** Moves the clock forward and returns the new time. Call once per simulated action. */
 export function tick(state: MockDatabaseState): string {
   state.clock = new Date(Date.parse(state.clock) + MINUTES_PER_ACTION * 60_000).toISOString();
   return state.clock;
@@ -85,11 +101,11 @@ type Sequence = 'order' | 'pickList' | 'dispatch' | 'invoice' | 'account';
 
 /** Placeholder number formats. Raglan has not chosen real ones (OD-20). */
 const FORMATS: Record<Sequence, { prefix: string; width: number }> = {
-  order: { prefix: 'DEMO-', width: 4 },
-  pickList: { prefix: 'DEMO-PL-', width: 6 },
-  dispatch: { prefix: 'DEMO-DSP-', width: 6 },
-  invoice: { prefix: 'DEMO-INV-', width: 6 },
-  account: { prefix: 'DEMO-ACC-', width: 5 },
+  order: { prefix: 'ORD-', width: 4 },
+  pickList: { prefix: 'PL-', width: 6 },
+  dispatch: { prefix: 'DSP-', width: 6 },
+  invoice: { prefix: 'INV-', width: 6 },
+  account: { prefix: 'ACC-', width: 5 },
 };
 
 export function nextReference(state: MockDatabaseState, sequence: Sequence): string {

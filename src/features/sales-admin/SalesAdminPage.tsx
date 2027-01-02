@@ -35,7 +35,7 @@ function ReviewQueue() {
   });
 
   return (
-    <Section title="Flagged and held orders" description="Orders from existing clients whose demo account carries a flag." flush>
+    <Section title="Flagged and held orders" description="Orders from existing clients whose account carries a flag." flush>
       <QueryView query={reviews}>
         {(items) =>
           items.length === 0 ? (
@@ -43,7 +43,7 @@ function ReviewQueue() {
           ) : (
             <ul className="divide-y divide-slate-200">
               {items.map(({ order, review, isStale }) => (
-                <QueueRow key={review.id} order={order} action={<Button onClick={() => select(order.id)}>Review</Button>}>
+                <QueueRow key={review.id} order={order} action={order.allowedActions.includes('account-review') && <Button onClick={() => select(order.id)}>Review</Button>}>
                   <p>
                     <strong className="text-warning">{review.status === 'HELD' ? 'On hold.' : 'Waiting for review.'}</strong> {order.holdReason}
                   </p>
@@ -87,11 +87,12 @@ function ReviewQueue() {
                 </div>
               )}
               <ReasonedDecisionForm
+                category="ACCOUNT_REVIEW"
                 busy={decide.isPending}
                 onSubmit={(input) => decide.mutate({ orderId: selected.order.id, ...input })}
                 options={[
-                  { value: 'RELEASE', label: 'Release the order', effect: 'It moves to Released and enters the picking queue.', reasonCodes: ['AR-02'], submitLabel: 'Release order', tone: 'primary' },
-                  { value: 'HOLD', label: 'Keep it on hold', effect: 'It stays at Submitted. The salesman is told why.', reasonCodes: ['AR-01'], submitLabel: 'Keep on hold', tone: 'primary' },
+                  { value: 'RELEASE', label: 'Release the order', effect: 'It moves to Released and enters the picking queue.', submitLabel: 'Release order', tone: 'primary' },
+                  { value: 'HOLD', label: 'Keep it on hold', effect: 'It stays at Submitted. The salesman is told why.', submitLabel: 'Keep on hold', tone: 'primary' },
                 ]}
               />
             </div>
@@ -121,7 +122,7 @@ function RejectionNotices() {
       <QueryView query={rejections}>
         {(items) =>
           items.length === 0 ? (
-            <EmptyState title="No notices to record" description="A simulated credit rejection creates one." />
+            <EmptyState title="No notices to record" description="A credit rejection creates one." />
           ) : (
             <ul className="divide-y divide-slate-200">
               {items.map(({ order, assessment }) => (
@@ -163,21 +164,70 @@ function RejectionNotices() {
   );
 }
 
+function BackOrders() {
+  const { activeUser } = useSession();
+  const backOrders = useQuery({ queryKey: ['back-orders', activeUser.id], queryFn: () => salesAdminService.getBackOrders(activeUser.id) });
+  const release = useAction({
+    run: (orderId: string) => salesAdminService.releaseBackOrder(activeUser.id, orderId),
+    success: (order) => ({ title: `${order.reference} released`, description: 'The warehouse can see it now.' }),
+    failureTitle: 'Back order not released',
+  });
+  return (
+    <Section title="Waiting for stock" description="Released automatically, oldest first, when enough stock is recorded." flush>
+      <QueryView query={backOrders}>
+        {(items) =>
+          items.length === 0 ? (
+            <EmptyState title="No back orders" description="One appears when the warehouse sends part of an order." />
+          ) : (
+            <ul className="divide-y divide-slate-200">
+              {items.map(({ order, originalReference, inStock }) => (
+                <QueueRow
+                  key={order.id}
+                  order={order}
+                  action={
+                    order.allowedActions.includes('release-back-order') && (
+                      <Button variant={inStock ? 'primary' : 'secondary'} disabled={release.isPending} onClick={() => release.mutate(order.id)}>
+                        Release now
+                      </Button>
+                    )
+                  }
+                >
+                  <p>{order.lines.map((l) => `${l.quantity} x ${l.productNameSnapshot}`).join(', ')}</p>
+                  <p className="text-xs">
+                    Short on {originalReference ?? 'an earlier order'}. {inStock ? 'Enough stock is free.' : 'Not enough stock is free yet.'}
+                  </p>
+                </QueueRow>
+              ))}
+            </ul>
+          )
+        }
+      </QueryView>
+      <div className="border-t border-slate-200 px-4 py-3 sm:px-5">
+        <DecisionNote id="OD-12" />
+      </div>
+    </Section>
+  );
+}
+
 export default function SalesAdminPage() {
-  const tab = useTab(['review', 'notices']);
+  const tab = useTab(['review', 'notices', 'back-orders']);
   return (
     <>
-      <PageHeader breadcrumbs={[{ label: 'Review queue' }]} title="Review queue" description="Decisions here are simulated." />
+      <PageHeader breadcrumbs={[{ label: 'Review queue' }]} title="Review queue" description="Flagged orders, rejection notices and back orders." />
       <Tabs {...tab}>
         <TabsList aria-label="Sales Administration work">
           <TabsTrigger value="review">Orders to review</TabsTrigger>
           <TabsTrigger value="notices">Rejection notices</TabsTrigger>
+          <TabsTrigger value="back-orders">Back orders</TabsTrigger>
         </TabsList>
         <TabsPanel value="review">
           <ReviewQueue />
         </TabsPanel>
         <TabsPanel value="notices">
           <RejectionNotices />
+        </TabsPanel>
+        <TabsPanel value="back-orders">
+          <BackOrders />
         </TabsPanel>
       </Tabs>
     </>

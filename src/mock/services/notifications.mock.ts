@@ -7,6 +7,8 @@ import type { AppNotification, UserRecord } from '@/src/types/domain';
 /** A notice addressed to one person is theirs alone, even when others share the role. */
 function isFor(user: UserRecord, notice: AppNotification): boolean {
   if (notice.recipientUserId) return notice.recipientUserId === user.id;
+  // An alert about repeated failed checks follows its permission, whatever the role.
+  if (notice.type === 'WAREHOUSE_ESCALATION') return can(user, 'alert:warehouse-escalation');
   return notice.recipientRole !== null && user.roles.includes(notice.recipientRole);
 }
 

@@ -19,9 +19,11 @@ const DETAIL: Record<OrderStatusDetail, string> = {
   DRAFT: 'Not submitted',
   AWAITING_ACCOUNT_REVIEW: 'Waiting for account review',
   ON_HOLD: 'On hold',
+  AWAITING_STOCK: 'Back order, waiting for stock',
   AWAITING_CREDIT_DECISION: 'Waiting for a credit decision',
   AWAITING_CLIENT_FILE: 'Approved, waiting for client file',
   REJECTED_NOTICE_PENDING: 'Notice to be recorded',
+  CANCELLED: 'Cancelled',
   REJECTED: 'Closed',
   AWAITING_PICK: 'Ready to pick',
   AWAITING_REPICK: 'Failed check, needs re-pick',
@@ -43,11 +45,22 @@ export function StatusBadge({ status }: { status: OrderStatus }) {
   );
 }
 
+/** A cancelled order is stored as Rejected, because the BRD fixes the nine statuses. */
+export function CancelledBadge() {
+  return <span className="inline-flex items-center rounded border border-slate-400 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">Cancelled</span>;
+}
+
 export function OrderProgress({ order }: { order: Pick<OrderSummaryView, 'status' | 'statusDetail'> }) {
   return (
     <span className="inline-flex flex-col items-start gap-0.5">
-      <StatusBadge status={order.status} />
-      <span className="text-xs text-slate-600">{DETAIL[order.statusDetail]}</span>
+      {order.statusDetail === 'CANCELLED' ? (
+        <CancelledBadge />
+      ) : (
+        <>
+          <StatusBadge status={order.status} />
+          <span className="text-xs text-slate-600">{DETAIL[order.statusDetail]}</span>
+        </>
+      )}
     </span>
   );
 }

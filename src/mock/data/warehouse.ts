@@ -1,12 +1,12 @@
 import type { DispatchRecord, PickList, WarehouseCheck, WarehousePick } from '@/src/types/domain';
 
 export const seedPickLists: PickList[] = [
-  { id: 'pl-118', orderId: 'ord-118', reference: 'DEMO-PL-000018', generatedAt: '2026-12-12T09:00:05Z' },
-  { id: 'pl-119', orderId: 'ord-119', reference: 'DEMO-PL-000019', generatedAt: '2026-12-13T09:15:03Z' },
-  { id: 'pl-120', orderId: 'ord-120', reference: 'DEMO-PL-000020', generatedAt: '2026-12-13T11:25:02Z' },
-  { id: 'pl-121', orderId: 'ord-121', reference: 'DEMO-PL-000021', generatedAt: '2026-12-13T13:05:04Z' },
-  { id: 'pl-122', orderId: 'ord-122', reference: 'DEMO-PL-000022', generatedAt: '2026-12-14T06:05:02Z' },
-  { id: 'pl-123', orderId: 'ord-123', reference: 'DEMO-PL-000023', generatedAt: '2026-12-14T08:10:02Z' },
+  { id: 'pl-118', orderId: 'ord-118', reference: 'PL-000018', generatedAt: '2026-12-12T09:00:05Z' },
+  { id: 'pl-119', orderId: 'ord-119', reference: 'PL-000019', generatedAt: '2026-12-13T09:15:03Z' },
+  { id: 'pl-120', orderId: 'ord-120', reference: 'PL-000020', generatedAt: '2026-12-13T11:25:02Z' },
+  { id: 'pl-121', orderId: 'ord-121', reference: 'PL-000021', generatedAt: '2026-12-13T13:05:04Z' },
+  { id: 'pl-122', orderId: 'ord-122', reference: 'PL-000022', generatedAt: '2026-12-14T06:05:02Z' },
+  { id: 'pl-123', orderId: 'ord-123', reference: 'PL-000023', generatedAt: '2026-12-14T08:10:02Z' },
 ];
 
 export const seedPicks: WarehousePick[] = [
@@ -20,7 +20,7 @@ export const seedPicks: WarehousePick[] = [
     lines: [
       {
         orderItemId: 'oi-118-1',
-        productCode: 'DEMO-AMOX-500-21',
+        productCode: 'AMOX-500-21',
         productName: 'Amoxicillin 500mg Capsules',
         orderedQty: 20,
         quantityPicked: 20,
@@ -29,7 +29,7 @@ export const seedPicks: WarehousePick[] = [
       },
       {
         orderItemId: 'oi-118-2',
-        productCode: 'DEMO-ATOR-20-28',
+        productCode: 'ATOR-20-28',
         productName: 'Atorvastatin 20mg Film-Coated Tablets',
         orderedQty: 15,
         quantityPicked: 15,
@@ -48,7 +48,7 @@ export const seedPicks: WarehousePick[] = [
     lines: [
       {
         orderItemId: 'oi-119-1',
-        productCode: 'DEMO-OMEP-20-28',
+        productCode: 'OMEP-20-28',
         productName: 'Omeprazole 20mg Gastro-Resistant Capsules',
         orderedQty: 30,
         quantityPicked: 30,
@@ -57,7 +57,7 @@ export const seedPicks: WarehousePick[] = [
       },
       {
         orderItemId: 'oi-119-2',
-        productCode: 'DEMO-SALB-100-INH',
+        productCode: 'SALB-100-INH',
         productName: 'Salbutamol 100mcg Pressurised Inhalation',
         orderedQty: 10,
         quantityPicked: 10,
@@ -76,7 +76,7 @@ export const seedPicks: WarehousePick[] = [
     lines: [
       {
         orderItemId: 'oi-120-1',
-        productCode: 'DEMO-PARC-500-100',
+        productCode: 'PARC-500-100',
         productName: 'Paracetamol 500mg Caplets (Wholesale Box)',
         orderedQty: 24,
         quantityPicked: 24,
@@ -95,7 +95,7 @@ export const seedPicks: WarehousePick[] = [
     lines: [
       {
         orderItemId: 'oi-121-1',
-        productCode: 'DEMO-AMOX-500-21',
+        productCode: 'AMOX-500-21',
         productName: 'Amoxicillin 500mg Capsules',
         orderedQty: 12,
         quantityPicked: 10,
@@ -104,7 +104,7 @@ export const seedPicks: WarehousePick[] = [
       },
       {
         orderItemId: 'oi-121-2',
-        productCode: 'DEMO-SALB-100-INH',
+        productCode: 'SALB-100-INH',
         productName: 'Salbutamol 100mcg Pressurised Inhalation',
         orderedQty: 8,
         quantityPicked: 8,
@@ -123,7 +123,7 @@ export const seedPicks: WarehousePick[] = [
     lines: [
       {
         orderItemId: 'oi-122-1',
-        productCode: 'DEMO-METF-500-56',
+        productCode: 'METF-500-56',
         productName: 'Metformin Hydrochloride 500mg Tablets',
         orderedQty: 18,
         quantityPicked: 18,
@@ -132,7 +132,7 @@ export const seedPicks: WarehousePick[] = [
       },
       {
         orderItemId: 'oi-122-2',
-        productCode: 'DEMO-RAMI-5-28',
+        productCode: 'RAMI-5-28',
         productName: 'Ramipril 5mg Capsules',
         orderedQty: 16,
         quantityPicked: 16,
@@ -155,14 +155,14 @@ export const seedChecks: WarehouseCheck[] = [
     lines: [
       {
         orderItemId: 'oi-118-1',
-        productCode: 'DEMO-AMOX-500-21',
+        productCode: 'AMOX-500-21',
         productName: 'Amoxicillin 500mg Capsules',
         expectedQty: 20,
         actualQty: 20,
       },
       {
         orderItemId: 'oi-118-2',
-        productCode: 'DEMO-ATOR-20-28',
+        productCode: 'ATOR-20-28',
         productName: 'Atorvastatin 20mg Film-Coated Tablets',
         expectedQty: 15,
         actualQty: 15,
@@ -180,14 +180,14 @@ export const seedChecks: WarehouseCheck[] = [
     lines: [
       {
         orderItemId: 'oi-119-1',
-        productCode: 'DEMO-OMEP-20-28',
+        productCode: 'OMEP-20-28',
         productName: 'Omeprazole 20mg Gastro-Resistant Capsules',
         expectedQty: 30,
         actualQty: 30,
       },
       {
         orderItemId: 'oi-119-2',
-        productCode: 'DEMO-SALB-100-INH',
+        productCode: 'SALB-100-INH',
         productName: 'Salbutamol 100mcg Pressurised Inhalation',
         expectedQty: 10,
         actualQty: 10,
@@ -205,7 +205,7 @@ export const seedChecks: WarehouseCheck[] = [
     lines: [
       {
         orderItemId: 'oi-120-1',
-        productCode: 'DEMO-PARC-500-100',
+        productCode: 'PARC-500-100',
         productName: 'Paracetamol 500mg Caplets (Wholesale Box)',
         expectedQty: 24,
         actualQty: 24,
@@ -221,11 +221,11 @@ export const seedChecks: WarehouseCheck[] = [
     checkedByName: 'Gareth Davies',
     checkedAt: '2026-12-14T07:35:00Z',
     reasonCode: 'DC-01',
-    reasonText: 'Line 1 (DEMO-AMOX-500-21) short by 2 packs on staging pallet.',
+    reasonText: 'Line 1 (AMOX-500-21) short by 2 packs on staging pallet.',
     lines: [
       {
         orderItemId: 'oi-121-1',
-        productCode: 'DEMO-AMOX-500-21',
+        productCode: 'AMOX-500-21',
         productName: 'Amoxicillin 500mg Capsules',
         expectedQty: 12,
         actualQty: 10,
@@ -233,7 +233,7 @@ export const seedChecks: WarehouseCheck[] = [
       },
       {
         orderItemId: 'oi-121-2',
-        productCode: 'DEMO-SALB-100-INH',
+        productCode: 'SALB-100-INH',
         productName: 'Salbutamol 100mcg Pressurised Inhalation',
         expectedQty: 8,
         actualQty: 8,
@@ -247,7 +247,7 @@ export const seedDispatches: DispatchRecord[] = [
     id: 'dsp-118',
     orderId: 'ord-118',
     checkId: 'chk-118-1',
-    dispatchReference: 'DEMO-DSP-000018',
+    dispatchReference: 'DSP-000018',
     dispatchedByUserId: 'u-wh-1',
     dispatchedByName: 'Tomoko Sato',
     dispatchedAt: '2026-12-12T14:20:00Z',
@@ -256,7 +256,7 @@ export const seedDispatches: DispatchRecord[] = [
     id: 'dsp-119',
     orderId: 'ord-119',
     checkId: 'chk-119-1',
-    dispatchReference: 'DEMO-DSP-000019',
+    dispatchReference: 'DSP-000019',
     dispatchedByUserId: 'u-wh-2',
     dispatchedByName: 'Ben Carter',
     dispatchedAt: '2026-12-13T16:40:00Z',

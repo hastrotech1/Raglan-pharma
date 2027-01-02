@@ -46,7 +46,7 @@ export function NewClientDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent title="Add a new client" description="The client starts as a prospect. Use made-up details.">
+      <DialogContent title="Add a new client" description="The client starts as a prospect.">
         {create.data ? (
           <div className="space-y-5">
             {create.data.possibleDuplicates.length > 0 ? (

@@ -12,6 +12,8 @@ import {
   sessionService,
   warehouseService,
 } from '@/src/services';
+import { createSeedState } from '@/src/mock/data';
+import { setSimulatedOutage } from '@/src/mock/store/network';
 import type { OrderSummaryView } from '@/src/types/domain';
 
 const SALES = 'u-sales-1';
@@ -26,7 +28,7 @@ const SYSTEM = 'u-sys-1';
 const input = (patch: Partial<CreateOrderInput> = {}): CreateOrderInput => ({
   clientRequestId: `test-${Math.random()}`,
   clientId: 'c-101',
-  delivery: { line1: '18 Demo Street', city: 'Exampleton', postcode: 'ZZ10 1AA', country: 'GB' },
+  delivery: { line1: '18 High Street', city: 'Kettleford', postcode: 'ZZ10 1AA', country: 'GB' },
   deliveryInstructions: '',
   notes: '',
   lines: [
@@ -36,7 +38,7 @@ const input = (patch: Partial<CreateOrderInput> = {}): CreateOrderInput => ({
   ...patch,
 });
 
-const newClient = { name: 'Fernmoor Pharmacy (Demo)', externalIdentifier: 'DEMO-REF-9', contactName: 'Tess Sample', phone: '01632 960999', email: 'orders@fernmoor.example' };
+const newClient = { name: 'Fernmoor Pharmacy', externalIdentifier: 'REF-9', contactName: 'Tess Marlow', phone: '01632 960999', email: 'orders@fernmoor.example' };
 
 async function submit(patch: Partial<CreateOrderInput> = {}) {
   const draft = await orderService.createOrder(SALES, input(patch));
@@ -60,7 +62,7 @@ describe('existing client', () => {
   it('releases an order for an unflagged client, and the warehouse sees it', async () => {
     const order = await submit();
     expect(order.status).toBe('RELEASED');
-    expect(order.reference).toMatch(/^DEMO-/);
+    expect(order.reference).toMatch(/^ORD-/);
     expect((await warehouseService.getPickQueue(PICKER)).map((i) => i.order.id)).toContain(order.id);
   });
 
@@ -101,7 +103,7 @@ describe('new client', () => {
     expect(order.status).toBe('PENDING_CREDIT_APPROVAL');
     expect((await creditService.getCreditQueue(CREDIT)).map((o) => o.id)).toContain(order.id);
 
-    const approved = await creditService.submitCreditDecision(CREDIT, order.id, { decision: 'APPROVED', reasonCode: 'CR-01', reasonText: 'Demo' });
+    const approved = await creditService.submitCreditDecision(CREDIT, order.id, { decision: 'APPROVED', reasonCode: 'CR-01', reasonText: 'Complete' });
     expect(approved.status).toBe('PENDING_CREDIT_APPROVAL');
     const task = (await clientFileService.getPendingClientFiles(LEDGER)).find((f) => f.order.id === order.id);
     if (!task) throw new Error('No client file task');
@@ -116,7 +118,7 @@ describe('new client', () => {
   it('rejects with a reason, and tells the salesman and Sales Administration', async () => {
     const order = await submit({ clientId: null, newClient });
     await refusal(creditService.submitCreditDecision(CREDIT, order.id, { decision: 'REJECTED', reasonCode: 'CR-02', reasonText: ' ' }));
-    const rejected = await creditService.submitCreditDecision(CREDIT, order.id, { decision: 'REJECTED', reasonCode: 'CR-02', reasonText: 'Demo reason' });
+    const rejected = await creditService.submitCreditDecision(CREDIT, order.id, { decision: 'REJECTED', reasonCode: 'CR-02', reasonText: 'Not enough history' });
     expect(rejected.status).toBe('REJECTED');
     expect((await notificationService.getNotifications(SALES)).some((n) => n.orderId === order.id)).toBe(true);
     expect((await salesAdminService.getPendingRejections(ADMIN)).map((r) => r.order.id)).toContain(order.id);
@@ -197,23 +199,20 @@ describe('roles and data', () => {
     expect(await orderService.getOrderById('u-sales-2', 'ord-123')).toBeNull();
   });
 
-  it('marks every seeded record as demonstration data', async () => {
-    const clients = await clientService.getClients(MANAGER);
-    const orders = await orderService.getOrders(MANAGER, { pageSize: 100 });
-    expect(clients.every((c) => c.name.includes('(Demo)') && c.email.endsWith('.example'))).toBe(true);
-    expect(orders.data.filter((o) => o.reference).every((o) => o.reference?.startsWith('DEMO-'))).toBe(true);
-    expect((await clientService.getProducts()).every((p) => p.code.startsWith('DEMO-'))).toBe(true);
+  it('uses plain wording, and email addresses that can never reach anyone', async () => {
+    expect(JSON.stringify(createSeedState())).not.toMatch(/demo|mock|simulat|prototype|illustrative|placeholder|specimen/i);
+    expect((await clientService.getClients(MANAGER)).every((c) => c.email.endsWith('.example'))).toBe(true);
   });
 
   it('starts the same way each time, and reset brings that back', async () => {
     const before = await orderService.getOrders(MANAGER, { pageSize: 100 });
     await submit();
-    await sessionService.resetDemoData();
+    await sessionService.resetData();
     expect(await orderService.getOrders(MANAGER, { pageSize: 100 })).toEqual(before);
   });
 
-  it('fails every request while an outage is simulated', async () => {
-    await sessionService.setOutage(true);
+  it('fails every request during an outage', async () => {
+    setSimulatedOutage(true);
     expect((await refusal(orderService.getOrders(MANAGER))).status).toBe(503);
   });
 

@@ -3,7 +3,7 @@ import { Plus, Search } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
 import { Input, Label } from '@/src/components/ui/FormControls';
 import { formatMoney } from '@/src/lib/utils';
-import type { Product } from '@/src/types/domain';
+import type { ProductView } from '@/src/types/domain';
 
 export function ProductPicker({
   products,
@@ -12,10 +12,10 @@ export function ProductPicker({
   searchRef,
   error,
 }: {
-  products: Product[];
+  products: ProductView[];
   /** How many of each product are on the order already. */
   quantities: Map<string, number>;
-  onAdd: (product: Product) => void;
+  onAdd: (product: ProductView) => void;
   searchRef: RefObject<HTMLInputElement | null>;
   error?: string;
 }) {
@@ -55,10 +55,10 @@ export function ProductPicker({
               <div className="min-w-0">
                 <p className="text-sm font-semibold">{product.name}</p>
                 <p className="text-xs text-slate-600">
-                  {product.packSize}, {formatMoney(product.listPrice)}
+                  {product.packSize}, {formatMoney(product.listPrice)}, {product.available === 0 ? <strong className="text-warning">out of stock</strong> : `${product.available} in stock`}
                 </p>
               </div>
-              <Button variant="secondary" size="lg" className="px-3" onClick={() => onAdd(product)} aria-label={`Add ${product.name}`}>
+              <Button variant="secondary" size="lg" className="px-3" onClick={() => onAdd(product)} aria-label={`Add ${product.name}${quantities.has(product.id) ? `, ${quantities.get(product.id)} added` : ''}`}>
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {quantities.has(product.id) ? <span className="tabular-nums">{quantities.get(product.id)} added</span> : 'Add'}
               </Button>

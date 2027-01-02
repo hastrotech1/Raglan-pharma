@@ -8,7 +8,7 @@ import { Button, ButtonLink } from '@/src/components/ui/Button';
 export function NotFoundPage() {
   return (
     <>
-      <PageHeader title="Page not found" description="This address does not match any page in the prototype." />
+      <PageHeader title="Page not found" description="This address does not match any page." />
       <ButtonLink to="/">Go to the dashboard</ButtonLink>
     </>
   );
@@ -17,6 +17,15 @@ export function NotFoundPage() {
 export function NoAccessPage({ item }: { item: NavItem }) {
   const { activeRole, switchRole } = useSession();
   const navigate = useNavigate();
+  // The role usually has this page, so this person's own permission was removed.
+  if (item.roles.includes(activeRole)) {
+    return (
+      <>
+        <PageHeader title={`You do not have access to ${item.label}`} description="A System Administrator has changed this account's permissions. Ask them if you need this page." />
+        <ButtonLink to="/">Go to the dashboard</ButtonLink>
+      </>
+    );
+  }
   return (
     <>
       <PageHeader

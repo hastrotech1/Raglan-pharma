@@ -8,8 +8,8 @@ export function InvoiceDocument({ invoice }: { invoice: Invoice }) {
   const { billTo } = invoice;
   return (
     <div className="space-y-5">
-      <Notice tone="warning" title="Mock invoice. Not a demand for payment.">
-        Client, prices and numbers are made up.
+      <Notice tone="warning" title="Not a demand for payment.">
+        Prices are not final and tax is not included.
       </Notice>
       <Facts
         columns={2}

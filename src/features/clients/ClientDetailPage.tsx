@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { seesOwnRecordsOnly } from '@/src/app/config/permissions';
 import { useSession } from '@/src/app/providers/SessionContext';
 import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
 import { PageHeader } from '@/src/components/layout/PageHeader';
@@ -7,10 +9,14 @@ import { Facts, Section } from '@/src/components/layout/Section';
 import { DecisionNote } from '@/src/components/shared/DecisionNote';
 import { OrderProgress } from '@/src/components/shared/StatusBadge';
 import { EmptyLine, WorkItem, WorkList } from '@/src/components/shared/WorkList';
-import { ButtonLink } from '@/src/components/ui/Button';
+import { Button, ButtonLink } from '@/src/components/ui/Button';
+import { Dialog, DialogContent } from '@/src/components/ui/Dialog';
+import { ClientDocuments } from '@/src/features/client-files/ClientDocuments';
+import { AssignClients } from '@/src/features/clients/components/AssignClients';
+import { EditClientDialog } from '@/src/features/clients/components/EditClientDialog';
 import { ClientBadge } from '@/src/features/clients/labels';
 import { formatDate, formatDateTime, plural } from '@/src/lib/utils';
-import { clientService, orderService } from '@/src/services';
+import { clientFileService, clientService, orderService } from '@/src/services';
 
 export default function ClientDetailPage() {
   const { clientId = '' } = useParams();
@@ -20,6 +26,10 @@ export default function ClientDetailPage() {
     queryKey: ['orders', activeUser.id, 'client', clientId],
     queryFn: () => orderService.getOrders(activeUser.id, { clientId, pageSize: 50 }),
   });
+  const canReadFile = hasPermission('client-file:read');
+  const files = useQuery({ queryKey: ['client-files', activeUser.id], queryFn: () => clientFileService.getAllClientFiles(activeUser.id), enabled: canReadFile });
+  const file = files.data?.find((f) => f.client.id === clientId)?.clientFile;
+  const [open, setOpen] = useState<'edit' | 'assign' | null>(null);
   const canOrder = hasPermission('order:create') || hasPermission('order:create:on-behalf');
 
   return (
@@ -40,11 +50,23 @@ export default function ClientDetailPage() {
               breadcrumbs={[{ label: 'Clients', to: '/clients' }, { label: data.name }]}
               title={data.name}
               actions={
-                canOrder && (
-                  <ButtonLink size="lg" to={`/orders/new?clientId=${data.id}`}>
-                    New order
-                  </ButtonLink>
-                )
+                <>
+                  {hasPermission('client:update') && (!seesOwnRecordsOnly(activeUser) || data.lifecycleStatus === 'PROSPECT') && (
+                    <Button variant="secondary" size="lg" onClick={() => setOpen('edit')}>
+                      Edit client
+                    </Button>
+                  )}
+                  {hasPermission('client:assign') && (
+                    <Button variant="secondary" size="lg" onClick={() => setOpen('assign')}>
+                      Change salesman
+                    </Button>
+                  )}
+                  {canOrder && (
+                    <ButtonLink size="lg" to={`/orders/new?clientId=${data.id}`}>
+                      New order
+                    </ButtonLink>
+                  )}
+                </>
               }
             />
             <div className="grid gap-6 lg:grid-cols-3">
@@ -76,6 +98,7 @@ export default function ClientDetailPage() {
                     ))}
                   </ul>
                 </Section>
+                {file && <ClientDocuments file={file} />}
               </div>
               <Section title="Orders" className="self-start lg:col-span-2" flush>
                 <QueryView query={orders}>
@@ -99,6 +122,15 @@ export default function ClientDetailPage() {
                 </QueryView>
               </Section>
             </div>
+            <Dialog open={open !== null} onOpenChange={(next) => !next && setOpen(null)}>
+              {open === 'edit' && <EditClientDialog client={data} onClose={() => setOpen(null)} />}
+              {open === 'assign' && (
+                <DialogContent title={`Change salesman for ${data.name}`} description="The new salesman also sees this client's submitted orders. Drafts stay with whoever wrote them.">
+                  <AssignClients clientIds={[data.id]} currentId={data.allocatedSalesmanId} onDone={() => setOpen(null)} />
+                  <DecisionNote id="OD-15" className="mt-4" />
+                </DialogContent>
+              )}
+            </Dialog>
           </>
         )
       }

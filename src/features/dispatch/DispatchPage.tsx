@@ -18,7 +18,7 @@ export default function DispatchPage() {
   const queue = useQuery({ queryKey: ['dispatch-queue', activeUser.id], queryFn: () => warehouseService.getDispatchQueue(activeUser.id) });
   const dispatch = useAction({
     run: (orderId: string) => warehouseService.confirmDispatch(activeUser.id, orderId),
-    success: (record) => ({ title: 'Dispatch recorded (simulated)', description: `${record.dispatchReference}. Sales Ledger can now see it.` }),
+    success: (record) => ({ title: 'Dispatch recorded', description: `${record.dispatchReference}. Sales Ledger can now see it.` }),
     failureTitle: 'Order not dispatched',
     onSuccess: () => setSelected(null),
   });
@@ -58,7 +58,7 @@ export default function DispatchPage() {
       </Section>
       <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
         {selected && (
-          <DialogContent title={`Dispatch ${selected.reference}?`} description="This is simulated and cannot be undone. No courier is booked.">
+          <DialogContent title={`Dispatch ${selected.reference}?`} description="This cannot be undone. No courier is booked.">
             <div className="space-y-5">
               <Facts
                 items={[

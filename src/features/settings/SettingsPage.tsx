@@ -18,14 +18,14 @@ const LANDING_PAGES: Array<{ value: UserPreferences['defaultLandingRoute']; labe
 ];
 
 export default function SettingsPage() {
-  const { preferences, updatePreferences, resetDemoData } = useSession();
+  const { preferences, updatePreferences, resetData } = useSession();
   const { pushToast } = useToast();
   const [confirmReset, setConfirmReset] = useState(false);
 
   async function reset() {
-    await resetDemoData();
+    await resetData();
     setConfirmReset(false);
-    pushToast({ tone: 'success', title: 'Demo data reset' });
+    pushToast({ tone: 'success', title: 'Data reset' });
   }
 
   return (
@@ -89,18 +89,18 @@ export default function SettingsPage() {
             />
             <span>
               <span className="block font-semibold">Review an order before submitting it</span>
-              <span className="block text-slate-600">Shows the whole order once more. A submitted order cannot be edited (OD-17).</span>
+              <span className="block text-slate-600">Shows the whole order once more. A submitted order can be changed only until picking starts (OD-17).</span>
             </span>
           </label>
         </Section>
-        <Section title="Demo data" description="Put every order, client and user back to the start.">
+        <Section title="Data" description="Put every order, client and user back to the start.">
           <Button variant="outlineDanger" onClick={() => setConfirmReset(true)}>
-            Reset demo data
+            Reset data
           </Button>
         </Section>
       </div>
       <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
-        <DialogContent title="Reset demo data?" description="Everything done in this browser is lost.">
+        <DialogContent title="Reset data?" description="Everything done in this browser is lost.">
           <div className="flex justify-end gap-3">
             <DialogClose asChild>
               <Button variant="secondary">Cancel</Button>
