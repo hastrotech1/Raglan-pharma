@@ -1,6 +1,7 @@
-import { lazy, Suspense, type ComponentType } from 'react';
+import { Suspense, type ComponentType } from 'react';
 import { Plus } from 'lucide-react';
 import { ROLE_BY_CODE } from '@/src/app/config/roles';
+import { lazyPage } from '@/src/app/router/lazyPage';
 import { useSession } from '@/src/app/providers/SessionContext';
 import { PageHeader } from '@/src/components/layout/PageHeader';
 import { ButtonLink } from '@/src/components/ui/Button';
@@ -9,14 +10,14 @@ import type { RoleCode } from '@/src/types/domain';
 
 /** Each role has its own dashboard, and only that one is downloaded. */
 const DASHBOARDS: Record<RoleCode, ComponentType> = {
-  SALESMAN: lazy(() => import('@/src/features/dashboard/roles/SalesmanDashboard')),
-  SALES_ADMIN: lazy(() => import('@/src/features/dashboard/roles/SalesAdminDashboard')),
-  CREDIT_CONTROL: lazy(() => import('@/src/features/dashboard/roles/CreditControlDashboard')),
-  SALES_LEDGER: lazy(() => import('@/src/features/dashboard/roles/SalesLedgerDashboard')),
-  WAREHOUSE_TEAM: lazy(() => import('@/src/features/dashboard/roles/WarehouseTeamDashboard')),
-  WAREHOUSE_SUPERVISOR: lazy(() => import('@/src/features/dashboard/roles/WarehouseSupervisorDashboard')),
-  MANAGER: lazy(() => import('@/src/features/dashboard/roles/ManagerDashboard')),
-  SYSTEM_ADMIN: lazy(() => import('@/src/features/dashboard/roles/SystemAdminDashboard')),
+  SALESMAN: lazyPage(() => import('@/src/features/dashboard/roles/SalesmanDashboard')),
+  SALES_ADMIN: lazyPage(() => import('@/src/features/dashboard/roles/SalesAdminDashboard')),
+  CREDIT_CONTROL: lazyPage(() => import('@/src/features/dashboard/roles/CreditControlDashboard')),
+  SALES_LEDGER: lazyPage(() => import('@/src/features/dashboard/roles/SalesLedgerDashboard')),
+  WAREHOUSE_TEAM: lazyPage(() => import('@/src/features/dashboard/roles/WarehouseTeamDashboard')),
+  WAREHOUSE_SUPERVISOR: lazyPage(() => import('@/src/features/dashboard/roles/WarehouseSupervisorDashboard')),
+  MANAGER: lazyPage(() => import('@/src/features/dashboard/roles/ManagerDashboard')),
+  SYSTEM_ADMIN: lazyPage(() => import('@/src/features/dashboard/roles/SystemAdminDashboard')),
 };
 
 export default function DashboardPage() {

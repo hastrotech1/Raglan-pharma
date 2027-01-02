@@ -47,6 +47,8 @@ export function OrderForm({
   const [reviewing, setReviewing] = useState<OrderFormValues | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const savedId = useRef<string | null>(null);
+  // The version this form was filled from. `order` itself refreshes when another tab saves.
+  const version = useRef(order?.version ?? 0);
   const salesmen = (usersQuery.data ?? []).filter((u) => u.roles.includes('SALESMAN') && u.status === 'ACTIVE');
 
   const form = useForm<OrderFormValues>({
@@ -87,7 +89,7 @@ export function OrderForm({
         lines: input.lines,
       };
       const draft = order
-        ? await orderService.updateDraft(activeUser.id, order.id, { ...shared, expectedVersion: order.version, clientId: input.clientId || null })
+        ? await orderService.updateDraft(activeUser.id, order.id, { ...shared, expectedVersion: version.current, clientId: input.clientId || null })
         : await orderService.createOrder(activeUser.id, {
             ...shared,
             clientRequestId: requestId,
@@ -106,6 +108,7 @@ export function OrderForm({
             paperFormNumber: onBehalf ? input.paperFormNumber : undefined,
           });
       savedId.current = draft.id;
+      version.current = draft.version;
       return intent === 'submit' ? orderService.submitOrder(activeUser.id, draft.id, draft.version) : draft;
     },
     onSuccess: (saved, { intent }) => {

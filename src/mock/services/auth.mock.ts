@@ -1,5 +1,5 @@
 import { DEMO_PASSWORD } from '@/src/app/config/demo-access';
-import { loadState, resetState, saveState } from '@/src/mock/store/database';
+import { loadState, onSavedElsewhere, resetState, saveState } from '@/src/mock/store/database';
 import { problem, request, setSimulatedOutage } from '@/src/mock/store/network';
 import { getActor } from '@/src/mock/services/rules';
 import type { DemoSessionService } from '@/src/services/contracts';
@@ -36,4 +36,5 @@ export const authMock: DemoSessionService = {
   async setOutage(on) {
     setSimulatedOutage(on);
   },
+  onChangedElsewhere: onSavedElsewhere,
 };

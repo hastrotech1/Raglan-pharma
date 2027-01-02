@@ -6,21 +6,36 @@ const STORAGE_KEY = 'raglan-oms-demo-data-v2';
 const MINUTES_PER_ACTION = 6;
 
 let current: MockDatabaseState | null = null;
+/** The stored text that `current` matches. Different text in storage means another tab saved. */
+let currentText: string | null = null;
 
-/** Reads the demo dataset: memory first, then browser storage, then a fresh seed. */
-export function loadState(): MockDatabaseState {
-  if (current) return current;
+function storedText(): string | null {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const stored = JSON.parse(raw) as MockDatabaseState;
+    return window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    // Storage is blocked, so memory is the only copy.
+    return currentText;
+  }
+}
+
+/**
+ * Reads the demo dataset: memory while it is up to date, then browser storage, then a fresh seed.
+ * Load, change and save without an `await` in between, or another tab's work can be lost.
+ */
+export function loadState(): MockDatabaseState {
+  const text = storedText();
+  if (current && text === currentText) return current;
+  currentText = text;
+  try {
+    if (text) {
+      const stored = JSON.parse(text) as MockDatabaseState;
       if (Array.isArray(stored?.orders) && Array.isArray(stored?.users) && stored.sequences) {
         current = stored;
         return current;
       }
     }
   } catch {
-    // Unreadable or blocked storage: start from the seed.
+    // Unreadable: start from the seed.
   }
   current = createSeedState();
   return current;
@@ -29,10 +44,23 @@ export function loadState(): MockDatabaseState {
 export function saveState(state: MockDatabaseState): void {
   current = state;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const text = JSON.stringify(state);
+    window.localStorage.setItem(STORAGE_KEY, text);
+    currentText = text;
   } catch {
-    // Storage full or blocked. The demo still works for this visit.
+    // Storage full or blocked. The demo still works for this visit, from memory.
+    currentText = storedText();
   }
+}
+
+/** Calls back when another tab changes the dataset. Returns a function that stops listening. */
+export function onSavedElsewhere(listener: () => void): () => void {
+  const handle = (event: StorageEvent) => {
+    // The key is null when a tab clears all of its storage.
+    if (event.key === STORAGE_KEY || event.key === null) listener();
+  };
+  window.addEventListener('storage', handle);
+  return () => window.removeEventListener('storage', handle);
 }
 
 export function resetState(): MockDatabaseState {
