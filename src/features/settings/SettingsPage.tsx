@@ -7,7 +7,8 @@ import { Section } from '@/src/components/layout/Section';
 import { Button } from '@/src/components/ui/Button';
 import { Dialog, DialogClose, DialogContent } from '@/src/components/ui/Dialog';
 import { Select } from '@/src/components/ui/FormControls';
-import { isShared } from '@/src/services';
+import { JoiningSection } from '@/src/features/settings/JoiningSection';
+import { emailLinks, isShared } from '@/src/services';
 import { errorMessage } from '@/src/services/errors';
 import type { UserPreferences } from '@/src/types/domain';
 
@@ -101,6 +102,7 @@ export default function SettingsPage() {
             </span>
           </label>
         </Section>
+        {emailLinks && hasPermission('user-role:assign') && <JoiningSection links={emailLinks} />}
         {canReset && (
           <Section title="Data" description={isShared ? 'Put every order and client back to the start, for everyone. Users stay.' : 'Put every order, client and user back to the start.'}>
             <Button variant="outlineDanger" onClick={() => setConfirmReset(true)}>

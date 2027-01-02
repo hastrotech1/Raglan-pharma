@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Mail } from 'lucide-react';
 import { z } from 'zod';
 import { canOpen } from '@/src/app/config/navigation';
@@ -16,7 +16,7 @@ import { Button } from '@/src/components/ui/Button';
 import { Input } from '@/src/components/ui/FormControls';
 import { AuthLayout } from '@/src/features/auth/AuthLayout';
 import { PasswordField } from '@/src/features/auth/PasswordField';
-import { isShared, startingAccounts } from '@/src/services';
+import { emailLinks, isShared, startingAccounts } from '@/src/services';
 import { errorMessage } from '@/src/services/errors';
 import type { UserRecord } from '@/src/types/domain';
 
@@ -83,6 +83,7 @@ export default function LoginPage() {
     mutationFn: async (values: z.infer<typeof schema>) => welcome(await signIn(values.email, values.password)),
   });
   const withAccount = useMutation({ mutationFn: async (userId: string) => welcome(await switchUser(userId)) });
+  const signUpOpen = useQuery({ queryKey: ['admin-sign-up'], queryFn: async () => (await emailLinks?.isAdminSignUpOpen()) ?? false });
   const busy = withPassword.isPending || withAccount.isPending;
   const error = withPassword.error ?? withAccount.error;
 
@@ -131,6 +132,15 @@ export default function LoginPage() {
           {withPassword.isPending ? 'Authenticating…' : 'Sign In'}
         </Button>
       </form>
+
+      {signUpOpen.data && (
+        <p className="text-sm">
+          Setting up your team?{' '}
+          <Link to="/admin-sign-up" className="inline-block py-1 font-semibold text-brand underline underline-offset-2">
+            Create an administrator account
+          </Link>
+        </p>
+      )}
 
       <div className="space-y-2">
         <Disclosure label={isShared ? 'Choose an account, then type the password' : 'Sign in with a directory account'} show="Browse directory">

@@ -20,6 +20,9 @@ export function setStateHost(next: StateHost | null): void {
   host = next;
 }
 
+/** True on the server, where people are real and so are their email addresses. */
+export const isHosted = (): boolean => host !== null;
+
 let current: MockDatabaseState | null = null;
 /** The stored text that `current` matches. Different text in storage means another tab saved. */
 let currentText: string | null = null;

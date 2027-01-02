@@ -1,6 +1,6 @@
 import { EMAIL_DOMAIN } from '@/src/app/config/access';
 import { permissionsFor, permissionsForRoles } from '@/src/app/config/permissions';
-import { loadState, nextId, saveState, tick } from '@/src/mock/store/database';
+import { isHosted, loadState, nextId, saveState, tick } from '@/src/mock/store/database';
 import { problem, request } from '@/src/mock/store/network';
 import { audit, getActor, requirePermission, requireText } from '@/src/mock/services/rules';
 import { hashSecret, randomHex } from '@/src/mock/store/passwords';
@@ -21,7 +21,10 @@ function userDetails(state: MockDatabaseState, input: UserInput, userId?: string
   const email = requireText(input.email, 'email', 'Enter an email address.').toLowerCase();
   const phone = requireText(input.phone, 'phone', 'Enter a phone number.');
   const invalid = (field: string, message: string) => problem(422, 'VALIDATION_FAILED', 'Check the details', message, { errors: [{ field, code: 'INVALID', message }] });
-  if (!email.endsWith(EMAIL_DOMAIN)) throw invalid('email', `Use a company address ending in ${EMAIL_DOMAIN}.`);
+  // An address that someone already has stays valid when the allowed domain changes.
+  const kept = userId !== undefined && state.users.some((u) => u.id === userId && u.email === email);
+  const ending = isHosted() ? state.onboarding.emailDomain && `@${state.onboarding.emailDomain}` : EMAIL_DOMAIN;
+  if (ending && !kept && !email.endsWith(ending)) throw invalid('email', `Use a company address ending in ${ending}.`);
   if (state.users.some((u) => u.email === email && u.id !== userId)) throw invalid('email', 'Another user already has this email address.');
   return { displayName, email, phone, jobTitle: input.jobTitle.trim(), department: input.department.trim(), branch: input.branch };
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { runAction } from './actions';
-import { syncAccount, syncAccounts, type Accounts } from './accounts';
+import { admitAdministrator, syncAccount, syncAccounts, type Accounts } from './accounts';
 import { RequestFiles, type Files } from './documents';
 import { ConflictError, Store, type Database } from './store';
 import { setStateHost } from '@/src/mock/store/database';
@@ -87,6 +87,7 @@ export class Server {
   private async attempt(store: Store, backend: Backend, actorId: string, call: Call): Promise<unknown> {
     await store.refresh();
     const state = store.read(new Date().toISOString());
+    if (call.action === 'session.startSession' && !state.users.some((u) => u.id === actorId)) await admitAdministrator(backend.accounts, state, actorId);
     const usersBefore = structuredClone(state.users);
     const files = new RequestFiles(backend.files);
     let saved: MockDatabaseState | null = null;

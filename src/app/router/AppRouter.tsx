@@ -34,6 +34,16 @@ const VerifyCodePage = lazyPage(() =>
 const ResetPasswordPage = lazyPage(() =>
   passwordPages().then((m) => ({ default: m.ResetPasswordPage })),
 );
+const emailPages = () => import("@/src/features/auth/EmailPages");
+const AdminSignUpPage = lazyPage(() =>
+  emailPages().then((m) => ({ default: m.AdminSignUpPage })),
+);
+const ConfirmEmailPage = lazyPage(() =>
+  emailPages().then((m) => ({ default: m.ConfirmEmailPage })),
+);
+const SetPasswordPage = lazyPage(() =>
+  emailPages().then((m) => ({ default: m.SetPasswordPage })),
+);
 const DashboardPage = lazyPage(
   () => import("@/src/features/dashboard/DashboardPage"),
 );
@@ -144,6 +154,9 @@ export function AppRoutes() {
             <Route path="/sign-out" element={<SignOut />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/verify-code" element={<VerifyCodePage />} />
+            <Route path="/admin-sign-up" element={<AdminSignUpPage />} />
+            <Route path="/confirm-email" element={<ConfirmEmailPage />} />
+            <Route path="/set-password" element={<SetPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route element={<RequireUser />}>
               <Route element={<RoleGuard />}>

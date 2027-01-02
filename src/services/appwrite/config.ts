@@ -11,4 +11,5 @@ export const appwriteConfig: AppwriteConfig | null = typeof __APPWRITE__ === 'un
 
 /** These must match appwrite/schema.ts. A test checks that they do. */
 export const FUNCTION_ID = 'oms-api';
+export const SIGNAL_PATH = '/tablesdb/raglan-oms/tables/signal/rows/latest';
 export const SIGNAL_CHANNEL = 'tablesdb.raglan-oms.tables.signal.rows';

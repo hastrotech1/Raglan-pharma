@@ -5,7 +5,7 @@ export const FUNCTION_ID = 'oms-api';
 export const BUCKET_ID = 'client-documents';
 /** One row per committed action. Its unique ID is what stops two people's changes overwriting each other. */
 export const REVISIONS_TABLE = 'revisions';
-/** One row that signed-in browsers may read. It holds the latest revision number and nothing else. */
+/** One row that anyone may read: the latest revision number, and whether administrators may sign up. */
 export const SIGNAL_TABLE = 'signal';
 export const SIGNAL_ROW = 'latest';
 
@@ -48,7 +48,7 @@ export const TABLES: TableSpec[] = [
 
 /** Settings and number sequences: one row each. */
 export const SETTINGS_TABLE = 'settings';
-export const SETTINGS = ['config', 'sequences'] as const;
+export const SETTINGS = ['config', 'sequences', 'onboarding'] as const;
 
 export const rowIdOf = (key: ListKey, item: Item): string => String(key === 'auditLogs' ? item.eventId : item.id);
 
@@ -61,8 +61,8 @@ export interface TableDefinition {
   name: string;
   columns: object[];
   indexes: object[];
-  /** Everyone signed in may read it. No other table can be read or written from a browser. */
-  readableBySignedIn?: boolean;
+  /** Anyone may read it. No other table can be read or written from a browser. */
+  isPublic?: boolean;
 }
 
 /** Every table that setup creates. */
@@ -80,7 +80,7 @@ export const TABLE_DEFINITIONS: TableDefinition[] = [
     columns: [{ key: 'number', type: 'integer', required: true }, text('action', true), text('actorId'), { key: 'changed', type: 'longtext', required: true }],
     indexes: [index('number', 'unique')],
   },
-  { id: SIGNAL_TABLE, name: 'Live update signal', columns: [{ key: 'revision', type: 'integer', required: true }], indexes: [], readableBySignedIn: true },
+  { id: SIGNAL_TABLE, name: 'Live update signal', columns: [{ key: 'revision', type: 'integer', required: true }, { key: 'adminSignUpOpen', type: 'boolean', required: true }], indexes: [], isPublic: true },
 ];
 
 /** The copied-out columns for one record. */

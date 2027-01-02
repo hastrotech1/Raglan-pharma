@@ -14,7 +14,8 @@ import { UserDialog } from '@/src/features/administration/components/UserDialog'
 import { UserFilters, useUserFilters } from '@/src/features/administration/components/UserFilters';
 import { useAction } from '@/src/hooks/useAction';
 import { formatDateTime } from '@/src/lib/utils';
-import { adminService } from '@/src/services';
+import { hasInbox } from '@/src/app/config/access';
+import { adminService, emailLinks } from '@/src/services';
 import type { UserRecord } from '@/src/types/domain';
 
 type Open = { kind: 'add' } | { kind: 'edit' | 'delete' | 'password'; user: UserRecord };
@@ -41,6 +42,11 @@ export function UsersPanel() {
     run: (user: UserRecord) => adminService.issueTemporaryPassword(activeUser.id, user.id),
     success: (_result, user) => ({ title: `${user.displayName} has a new password` }),
     failureTitle: 'Password not changed',
+  });
+  const sendLink = useAction({
+    run: async (user: UserRecord) => emailLinks?.sendPasswordLink(user.email),
+    success: (_result, user) => ({ title: `Link sent to ${user.email}`, description: 'It lasts an hour.' }),
+    failureTitle: 'Email not sent',
   });
   const close = () => {
     setOpen(null);
@@ -112,6 +118,7 @@ export function UsersPanel() {
                           <MenuItem onSelect={() => setOpen({ kind: 'edit', user: u })}>Edit user</MenuItem>
                           {canAssign && <MenuItem onSelect={() => navigate(`/admin?tab=permissions&user=${u.id}`)}>Manage permissions</MenuItem>}
                           <MenuItem onSelect={() => setStatus.mutate(u)}>{u.status === 'ACTIVE' ? 'Disable account' : 'Enable account'}</MenuItem>
+                          {emailLinks && hasInbox(u.email) && <MenuItem onSelect={() => sendLink.mutate(u)}>Email a password link</MenuItem>}
                           <MenuItem onSelect={() => setOpen({ kind: 'password', user: u })}>Give temporary password</MenuItem>
                           <MenuSeparator />
                           <MenuItem className="text-danger" onSelect={() => setOpen({ kind: 'delete', user: u })}>

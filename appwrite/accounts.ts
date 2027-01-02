@@ -1,5 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import type { Users } from 'node-appwrite';
+import { isAllowedAddress } from '@/src/app/config/access';
+import { audit } from '@/src/mock/services/rules';
+import { problem } from '@/src/mock/store/network';
+import type { MockDatabaseState } from '@/src/mock/types/database';
 import type { UserRecord } from '@/src/types/domain';
 
 /** The parts of Appwrite Auth that the server needs, so tests can stand in for it. */
@@ -48,4 +52,30 @@ export async function syncAccounts(accounts: Accounts, before: UserRecord[], aft
   for (const { id: userId } of before) {
     if (!kept.has(userId)) await removeAccount(accounts, userId);
   }
+}
+
+/**
+ * Someone signed in who has no user record. While sign-up is open, anyone who has confirmed their email
+ * becomes an administrator. That is for demonstrations, and has to be closed before real data goes in.
+ */
+export async function admitAdministrator(accounts: Accounts, state: MockDatabaseState, userId: string): Promise<void> {
+  if (!state.onboarding.adminSignUpOpen) throw problem(403, 'NO_ACCESS', 'No access yet', 'You are not set up in this system. Ask a System Administrator to add you.');
+  const account = await accounts.get({ userId });
+  const { emailDomain } = state.onboarding;
+  if (!isAllowedAddress(account.email, emailDomain)) throw problem(403, 'ADDRESS_NOT_ALLOWED', 'Use your company address', `Only addresses ending in @${emailDomain} can sign up.`);
+  if (!account.emailVerification) throw problem(403, 'EMAIL_NOT_CONFIRMED', 'Confirm your email first', 'Confirm your email first. Open the link that we sent you.');
+  const user: UserRecord = {
+    id: userId,
+    email: account.email.toLowerCase(),
+    displayName: account.name.trim().slice(0, 300) || account.email,
+    status: 'ACTIVE',
+    roles: ['SYSTEM_ADMIN'],
+    lastLoginAt: null,
+    jobTitle: 'System Administrator',
+    department: '',
+    branch: 'Head office',
+    phone: '',
+  };
+  state.users.push(user);
+  audit(state, { entityType: 'USER', entityId: userId, eventType: 'ADMIN_SIGNED_UP', previousState: null, newState: 'SYSTEM_ADMIN', actor: user });
 }

@@ -18,6 +18,7 @@ import type {
   ClientFileService,
   ClientService,
   CreditService,
+  EmailLinks,
   SessionService,
   InvoiceService,
   NotificationService,
@@ -29,6 +30,8 @@ import type {
 import type { UserRecord } from '@/src/types/domain';
 
 interface Services {
+  /** Null where no email is sent. */
+  emailLinks: EmailLinks | null;
   session: SessionService;
   orders: OrderService;
   clients: ClientService;
@@ -43,6 +46,7 @@ interface Services {
 }
 
 const createBuiltInServices = (): Services => ({
+  emailLinks: null,
   session: {
     ...asRemote(authMock),
     // Not a request: it must return its stop function at once, not a promise.
@@ -69,6 +73,7 @@ export const startingAccounts: UserRecord[] = seedUsers;
 /** The one place that chooses an implementation. Feature code is the same for both. */
 const services: Services = appwriteConfig ? createAppwriteServices(appwriteConfig) : createBuiltInServices();
 
+export const emailLinks = services.emailLinks;
 export const sessionService = services.session;
 export const orderService = services.orders;
 export const clientService = services.clients;

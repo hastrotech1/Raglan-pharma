@@ -1,4 +1,4 @@
-import { FUNCTION_ID, SIGNAL_CHANNEL, type AppwriteConfig } from '@/src/services/appwrite/config';
+import { FUNCTION_ID, SIGNAL_CHANNEL, SIGNAL_PATH, type AppwriteConfig } from '@/src/services/appwrite/config';
 import { ApiProblemError } from '@/src/services/errors';
 import type { ProblemDetailsError } from '@/src/types/domain';
 
@@ -23,6 +23,9 @@ const unreachable = () => failure(503, 'SERVICE_UNAVAILABLE', 'Service unavailab
 /** What to say when Appwrite itself refuses, before the order system is asked anything. */
 function refused(status: number, type: string): ApiProblemError {
   if (type === 'user_invalid_credentials') return failure(401, 'SIGN_IN_FAILED', 'Not signed in', 'That email and password do not match an account.');
+  if (type === 'user_invalid_token') return failure(410, 'LINK_EXPIRED', 'Link no longer works', 'This link has expired or was already used. Use Forgot password to get a new one.');
+  if (type === 'user_already_exists' || type === 'user_email_already_exists') return failure(409, 'ACCOUNT_EXISTS', 'Account exists', 'This email already has an account. Sign in, or use Forgot password.');
+  if (type.startsWith('user_password_')) return failure(422, 'WEAK_PASSWORD', 'Choose another password', 'This password is too easy to guess, or has leaked from another site. Choose another.');
   if (type === 'user_blocked') return failure(403, 'ACCOUNT_DISABLED', 'Not signed in', 'This account is disabled.');
   if (status === 401) return failure(401, 'UNAUTHENTICATED', 'Sign in again', 'Your session has ended. Sign in again to continue.');
   if (status === 429) return failure(429, 'TOO_MANY_ATTEMPTS', 'Too many attempts', 'Too many attempts. Wait a minute, then try again.');
@@ -89,6 +92,34 @@ export class AppwriteClient {
       }
       throw error;
     }
+  }
+
+  /** Whether administrators may sign up. Anyone may ask. */
+  async isAdminSignUpOpen(): Promise<boolean> {
+    return (await this.request<{ adminSignUpOpen?: boolean }>('GET', SIGNAL_PATH)).adminSignUpOpen === true;
+  }
+
+  async register({ displayName: name, email, password }: { displayName: string; email: string; password: string }): Promise<void> {
+    await this.signOut();
+    await this.request('POST', '/account', { userId: 'unique()', email, password, name });
+  }
+
+  /** Emails the signed-in person a link that proves the address is theirs. */
+  async sendConfirmation(url: string): Promise<void> {
+    await this.request('POST', '/account/verifications/email', { url });
+  }
+
+  async confirmEmail(userId: string, secret: string): Promise<void> {
+    await this.request('PUT', '/account/verifications/email', { userId, secret });
+  }
+
+  /** Appwrite answers the same whether or not the address has an account. */
+  async sendPasswordLink(email: string, url: string): Promise<void> {
+    await this.request('POST', '/account/recovery', { email, url });
+  }
+
+  async setPassword(userId: string, secret: string, password: string): Promise<void> {
+    await this.request('PUT', '/account/recovery', { userId, secret, password });
   }
 
   /** Asks the server function to do something. Questions asked together travel together. */

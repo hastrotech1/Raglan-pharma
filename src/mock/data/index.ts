@@ -41,6 +41,7 @@ export function createSeedState(): MockDatabaseState {
     config: seedConfig,
     credentials: {},
     passwordResets: [],
+    onboarding: { adminSignUpOpen: true, emailDomain: null },
     sequences: { order: 29, pickList: 24, dispatch: 20, invoice: 19, account: 10610, audit: 1, record: 1 },
   });
   const { statusHistory, auditLogs } = deriveHistory(state);
