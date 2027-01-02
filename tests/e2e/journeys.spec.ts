@@ -199,6 +199,7 @@ test('a dashboard guide leads one role through its own steps', async ({ page }) 
   await become(page, 'Manager');
   await expect(guide).toHaveCount(0);
   await become(page, 'Warehouse Supervisor');
-  await guide.getByRole('button', { name: 'Finish' }).click();
+  // Signing out closes the guide. Only built-in data changes role without signing out.
+  if (!process.env.DEMO_PASSWORD) await guide.getByRole('button', { name: 'Finish' }).click();
   await expect(guide).toHaveCount(0);
 });

@@ -14,6 +14,7 @@ import { useToast } from '@/src/components/feedback/Toasts';
 import { FormField } from '@/src/components/forms/FormField';
 import { Button } from '@/src/components/ui/Button';
 import { Input } from '@/src/components/ui/FormControls';
+import { PageSkeleton } from '@/src/components/ui/Skeleton';
 import { AuthLayout } from '@/src/features/auth/AuthLayout';
 import { PasswordField } from '@/src/features/auth/PasswordField';
 import { emailLinks, isShared, startingAccounts } from '@/src/services';
@@ -95,6 +96,8 @@ export default function LoginPage() {
     const target = typeof from === 'string' && from !== '/' ? from : preferences.defaultLandingRoute;
     return <Navigate to={canOpen(activeUser, target) ? target : '/'} replace />;
   }
+  // Someone who is still signed in goes straight to their dashboard, so no form may show and then vanish.
+  if (isShared && usersQuery.isPending) return <PageSkeleton />;
 
   return (
     <AuthLayout title="Sign in to Raglan OMS" intro="Enter your corporate credentials to access your role workspace.">
