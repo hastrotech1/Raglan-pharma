@@ -13,7 +13,7 @@ For the person showing the prototype to Raglan. The [README](../README.md) says 
 **Not in this stage**
 
 - No server, database or real sign-in. Data lives in one browser, so two people cannot work on the same orders.
-- Choosing a role is not security. Anyone can choose any role.
+- The login page is simulated. Every demo account shares one published password, and anyone can switch to any role.
 - No email, courier, accounting or stock connection.
 - No offline order capture (OD-25), barcode scanning (OD-06), document upload (OD-24), or batch and expiry capture (OD-16).
 

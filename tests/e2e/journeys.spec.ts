@@ -185,7 +185,8 @@ test('a draft can be saved half finished, survives a refresh, and can be deleted
 });
 
 test('a guided scenario leads through its steps and switches roles', async ({ page }) => {
-  await page.goto('/start');
+  await page.goto('/login');
+  await page.getByText('Guided scenarios').click();
   await page.getByRole('button', { name: 'Start scenario: Failed check and re-pick' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Supervisor checks' })).toBeVisible();
   await page.getByRole('button', { name: /next/i }).click();

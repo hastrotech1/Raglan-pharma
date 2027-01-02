@@ -25,5 +25,6 @@ beforeEach(() => {
   setMockLatency(0);
   setSimulatedOutage(false);
   localStorage.clear();
+  sessionStorage.clear();
   resetState();
 });

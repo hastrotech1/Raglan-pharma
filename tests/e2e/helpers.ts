@@ -37,10 +37,10 @@ const SHORT: Partial<Record<Role, string>> = {
 export const roleSelector = (page: Page, role: Role) => page.getByRole('button', { name: new RegExp(`^Demo role ${SHORT[role] ?? role} ?,`) });
 export type Role = (typeof ROLES)[number];
 
-/** Chooses a role from the start page. */
+/** Signs in with one of the demo accounts on the login page. */
 export async function begin(page: Page, role: Role) {
-  await page.goto('/start');
-  await page.getByRole('main').getByRole('button', { name: new RegExp(`^${role}`) }).click();
+  await page.goto('/login');
+  await page.getByRole('main').getByRole('button', { name: new RegExp(`^${role}`) }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();
 }
 

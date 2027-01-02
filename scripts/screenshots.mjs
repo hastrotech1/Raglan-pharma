@@ -9,7 +9,7 @@ const TABLET = { width: 820, height: 1180 };
 const PHONE = { width: 390, height: 844 };
 
 const SHOTS = [
-  ['01-choose-a-role', null, '/start', DESKTOP],
+  ['01-login', null, '/login', DESKTOP],
   ['02-salesman-dashboard', 'u-sales-1', '/', DESKTOP],
   ['03-new-order', 'u-sales-1', '/orders/new?clientId=c-101', DESKTOP],
   ['04-orders', 'u-sales-1', '/orders', DESKTOP],
@@ -30,6 +30,7 @@ const SHOTS = [
   ['19-phone-salesman-dashboard', 'u-sales-1', '/', PHONE],
   ['20-phone-new-order', 'u-sales-1', '/orders/new?clientId=c-101', PHONE],
   ['21-phone-re-pick', 'u-wh-1', '/warehouse/pick?order=ord-121', PHONE],
+  ['22-phone-login', null, '/login', PHONE],
 ];
 
 await mkdir(folder, { recursive: true });
@@ -37,7 +38,7 @@ const browser = await chromium.launch();
 for (const [name, user, path, viewport, fullPage = false] of SHOTS) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2, reducedMotion: 'reduce' });
   const page = await context.newPage();
-  if (user) await page.addInitScript((id) => localStorage.setItem('raglan-oms-demo-user', JSON.stringify(id)), user);
+  if (user) await page.addInitScript((id) => sessionStorage.setItem('raglan-oms-demo-user', JSON.stringify(id)), user);
   await page.goto(address + path);
   await page.getByRole('heading', { level: 1, includeHidden: true }).waitFor();
   await page.waitForTimeout(1200);

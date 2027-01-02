@@ -6,7 +6,7 @@ import { readStored, writeStored } from '@/src/lib/storage';
 import { sessionService } from '@/src/services';
 import type { PermissionCode, RoleCode, UserPreferences, UserRecord } from '@/src/types/domain';
 
-/** Which demo user was chosen last. A user id, not a credential. */
+/** Which demo user is signed in. A user id, not a credential, and gone when the tab closes. */
 const USER_KEY = 'raglan-oms-demo-user';
 const PREFERENCES_KEY = 'raglan-oms-demo-preferences';
 
@@ -22,6 +22,7 @@ interface DemoSession {
   activeUser: UserRecord | null;
   preferences: UserPreferences;
   updatePreferences: (patch: Partial<UserPreferences>) => void;
+  signIn: (email: string, password: string) => Promise<UserRecord>;
   switchUser: (userId: string) => Promise<UserRecord>;
   /** Becomes the first active demo user who holds this role. */
   switchRole: (role: RoleCode) => Promise<UserRecord>;
@@ -34,7 +35,7 @@ const SessionContext = createContext<DemoSession | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const usersQuery = useQuery({ queryKey: ['demo-users'], queryFn: () => sessionService.getDemoUsers() });
-  const [userId, setUserId] = useState<string | null>(() => readStored<string | null>(USER_KEY, null));
+  const [userId, setUserId] = useState<string | null>(() => readStored<string | null>(USER_KEY, null, 'visit'));
   const [preferences, setPreferences] = useState<UserPreferences>(() => ({
     ...DEFAULT_PREFERENCES,
     ...readStored<Partial<UserPreferences>>(PREFERENCES_KEY, {}),
@@ -44,18 +45,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const chooseUser = useCallback((id: string | null) => {
     setUserId(id);
-    writeStored(USER_KEY, id);
+    writeStored(USER_KEY, id, 'visit');
   }, []);
 
-  const switchUser = useCallback(
-    async (id: string) => {
-      const user = await sessionService.startSession(id);
+  const enter = useCallback(
+    async (user: UserRecord) => {
       await queryClient.invalidateQueries({ queryKey: ['demo-users'] });
       chooseUser(user.id);
       return user;
     },
     [chooseUser, queryClient],
   );
+
+  const signIn = useCallback(async (email: string, password: string) => enter(await sessionService.signIn(email, password)), [enter]);
+
+  const switchUser = useCallback(async (id: string) => enter(await sessionService.startSession(id)), [enter]);
 
   const switchRole = useCallback(
     async (role: RoleCode) => {
@@ -83,13 +87,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ usersQuery, activeUser, preferences, updatePreferences, switchUser, switchRole, endSession, resetDemoData }),
-    [usersQuery, activeUser, preferences, updatePreferences, switchUser, switchRole, endSession, resetDemoData],
+    () => ({ usersQuery, activeUser, preferences, updatePreferences, signIn, switchUser, switchRole, endSession, resetDemoData }),
+    [usersQuery, activeUser, preferences, updatePreferences, signIn, switchUser, switchRole, endSession, resetDemoData],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
-/** For the start page and the route guard, where no demo user may be chosen yet. */
+/** For the login page and the route guard, where no demo user may be chosen yet. */
 export function useDemoSession(): DemoSession {
   const session = useContext(SessionContext);
   if (!session) throw new Error('useDemoSession must be used inside SessionProvider.');

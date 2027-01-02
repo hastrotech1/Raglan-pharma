@@ -32,9 +32,9 @@ function OrderSearch() {
   );
 }
 
-/** Prototype control, not a login. Real roles will come from the signed-in account. */
+/** Prototype shortcut past the login page. Real roles will come from the signed-in account. */
 function RoleSelector() {
-  const { activeUser, activeRole, usersQuery, switchUser, endSession } = useSession();
+  const { activeUser, activeRole, usersQuery, switchUser } = useSession();
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const users = (usersQuery.data ?? []).filter((u) => u.status === 'ACTIVE');
@@ -64,7 +64,7 @@ function RoleSelector() {
         <ChevronDown className="h-4 w-4 text-slate-600" aria-hidden="true" />
       </MenuTrigger>
       <MenuContent>
-        <MenuLabel>Switch to see another person's screens. This is not a login.</MenuLabel>
+        <MenuLabel>Switch to see another person's screens without signing out. Demo only.</MenuLabel>
         <MenuRadioGroup value={activeUser.id} onValueChange={(id) => void change(id)}>
           {ROLE_DEFINITIONS.flatMap((role) =>
             users
@@ -82,9 +82,9 @@ function RoleSelector() {
           <User className="h-4 w-4" aria-hidden="true" />
           View profile
         </MenuItem>
-        <MenuItem onSelect={endSession}>
+        <MenuItem onSelect={() => navigate('/sign-out')}>
           <LogOut className="h-4 w-4" aria-hidden="true" />
-          Back to role choice
+          Sign out
         </MenuItem>
       </MenuContent>
     </Menu>
