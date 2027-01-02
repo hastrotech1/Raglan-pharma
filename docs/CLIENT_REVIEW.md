@@ -26,7 +26,7 @@ For the person showing the system to Raglan. The [README](../README.md) says how
 - Stock is a single count for each product. Ordering more than is free gives a warning, and the picker can back-order the shortage (OD-12).
 - No client document is required (OD-24). On built-in data they are kept only in the browser where they were added.
 - Submitted orders can be changed or cancelled until picking starts (OD-17). A cancelled order is stored as Rejected, because the BRD fixes nine statuses.
-- No email is sent. On built-in data, password reset codes appear on screen. On shared data, an administrator gives out a temporary password.
+- On built-in data, password reset codes appear on screen. On shared data, the only emails confirm an account or reset a password.
 - On built-in data the clock starts on 14 December 2026 and moves forward with each action, so every run looks the same. Shared data uses the real time.
 
 **Not yet tested**

@@ -13,10 +13,10 @@ import { Input } from '@/src/components/ui/FormControls';
 import { AuthLayout } from '@/src/features/auth/AuthLayout';
 import { PasswordField } from '@/src/features/auth/PasswordField';
 import { DIFFERENT, newPasswordFields, samePassword } from '@/src/features/auth/passwordSchema';
-import { isShared, sessionService } from '@/src/services';
+import { emailLinks, sessionService } from '@/src/services';
 import { errorMessage } from '@/src/services/errors';
 
-function Step({ title, intro, error, children }: { title: string; intro: string; error: unknown; children: ReactNode }) {
+export function Step({ title, intro, error, children }: { title: string; intro: string; error: unknown; children: ReactNode }) {
   useEffect(() => {
     document.title = `${title} | Raglan OMS`;
   }, [title]);
@@ -46,15 +46,17 @@ export function ForgotPasswordPage() {
     mutationFn: ({ email }: { email: string }) => sessionService.requestPasswordReset(email),
     onSuccess: ({ code, minutes }, { email }) => navigate('/verify-code', { state: { email, code, minutes } }),
   });
-  if (isShared)
+  const sendLink = useMutation({ mutationFn: async ({ email }: { email: string }) => emailLinks?.sendPasswordLink(email) });
+  const active = emailLinks ? sendLink : send;
+  if (sendLink.isSuccess)
     return (
-      <Step title="Forgot your password?" intro="Ask a System Administrator for a temporary one." error={null}>
-        <Notice title="What they do">In Administration, they open the Actions menu beside your name and choose Give temporary password. Change it from your profile once you are in.</Notice>
+      <Step title="Check your email" intro={`If ${sendLink.variables.email} has an account, a link is on its way.`} error={null}>
+        <Notice title="Open it within an hour">It lets you choose a new password. If nothing arrives, look in your spam folder, or ask a System Administrator for a temporary password.</Notice>
       </Step>
     );
   return (
-    <Step title="Forgot your password?" intro="Enter your email address to get a code." error={send.error}>
-      <form noValidate className="space-y-4" onSubmit={(event) => void handleSubmit((values) => send.mutate(values))(event)}>
+    <Step title="Forgot your password?" intro={`Enter your email address to get a ${emailLinks ? 'link' : 'code'}.`} error={active.error}>
+      <form noValidate className="space-y-4" onSubmit={(event) => void handleSubmit((values) => active.mutate(values))(event)}>
         <FormField label="Email" error={formState.errors.email?.message}>
           {(control) => (
             <div className="relative">
@@ -63,8 +65,8 @@ export function ForgotPasswordPage() {
             </div>
           )}
         </FormField>
-        <Button type="submit" size="lg" className="w-full" disabled={send.isPending}>
-          {send.isPending ? 'Getting a code…' : 'Get a code'}
+        <Button type="submit" size="lg" className="w-full" disabled={active.isPending}>
+          {emailLinks ? (active.isPending ? 'Sending…' : 'Email me a link') : active.isPending ? 'Getting a code…' : 'Get a code'}
         </Button>
       </form>
     </Step>

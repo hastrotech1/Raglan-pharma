@@ -29,7 +29,7 @@ The app shows the same register under **Guide**. The source is `src/app/config/d
 | OD-19 | **Sessions, devices and outages.** What are the timeout, device and outage procedures? | Not shown. Sales Administration can enter a paper order for a salesman. | IT, Compliance |
 | OD-20 | **Number formats.** What format should order, pick list and invoice numbers have, and may gaps occur? | Provisional numbers that start with ORD, PL, DSP, INV and ACC. | Finance |
 | OD-21 | **Escalation recipients.** Who should receive a warehouse escalation? | The Manager role, if a threshold is ever set. | Warehouse manager |
-| OD-22 | **Hosting and recovery.** Where will the system run, and how fast must it recover? | The demonstration runs on Appwrite Cloud, on servers in Frankfurt. There is no recovery plan. | IT |
+| OD-22 | **Hosting and recovery.** Where will the system run, and how fast must it recover? | This version runs on Appwrite Cloud in Frankfurt, or only in the browser when that is not connected. There is no recovery plan. | IT |
 | OD-23 | **Master-data sources.** Which system owns product and client records, and how do they get here? | Products and clients are built in. | Sales Ledger, IT |
 | OD-24 | **Client-file documents.** Which documents make a client file complete, and must they be uploaded? | Documents can be added, but none is required. One confirmation box marks the file complete. | Sales Ledger, Compliance |
 | OD-25 | **Offline order capture.** Must salesmen be able to capture orders with no connection in the first release? | Not built. A connection is assumed. | Sales, IT |

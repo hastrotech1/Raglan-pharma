@@ -1,5 +1,5 @@
 import { ACTIONS } from '@/appwrite/actions';
-import { BUCKET_ID, DATABASE_ID, FUNCTION_ID, SIGNAL_TABLE, TABLE_DEFINITIONS } from '@/appwrite/schema';
+import { BUCKET_ID, DATABASE_ID, FUNCTION_ID, SIGNAL_ROW, SIGNAL_TABLE, TABLE_DEFINITIONS } from '@/appwrite/schema';
 import { Server, type Backend } from '@/appwrite/server';
 import { ConflictError, Store, type Database } from '@/appwrite/store';
 import { createSeedState } from '@/src/mock/data';
@@ -68,7 +68,7 @@ async function seeded() {
   await store.refresh();
   await store.save(createSeedState(), { action: 'setup', actorId: null });
   const accounts = {
-    get: jest.fn(async () => ({ status: true, email: '', name: '' })),
+    get: jest.fn(async () => ({ status: true, email: '', name: '', emailVerification: false })),
     create: jest.fn(),
     updateStatus: jest.fn(),
     updateEmail: jest.fn(),
@@ -191,6 +191,46 @@ describe('the server', () => {
     expect(accounts.delete.mock.invocationCallOrder[0]).toBeLessThan(accounts.create.mock.invocationCallOrder[0]);
   });
 
+  describe('an administrator who signs up', () => {
+    const newcomer = (confirmed: boolean) => ({ status: true, email: 'Owner@company.test', name: 'Olu Owner', emailVerification: confirmed });
+
+    it('gets in once their email is confirmed, and can then add people at any address', async () => {
+      const { ask, value, accounts } = await seeded();
+      accounts.get.mockResolvedValue(newcomer(false));
+      expect(await ask('first', 'session.startSession')).toMatchObject({ ok: false, problem: { code: 'EMAIL_NOT_CONFIRMED' } });
+      expect(await ask('first', 'admin.getUsers')).toMatchObject({ ok: false });
+      accounts.get.mockResolvedValue(newcomer(true));
+      expect(await value('first', 'session.startSession')).toMatchObject({ id: 'first', roles: ['SYSTEM_ADMIN'], email: 'owner@company.test' });
+      expect(accounts.delete).not.toHaveBeenCalled();
+      const person = { displayName: 'Nia Cole', email: 'nia@company.test', phone: '1', role: 'MANAGER', jobTitle: '', department: '', branch: 'Head office' };
+      expect(await value('first', 'admin.createUser', person)).toMatchObject({ email: 'nia@company.test' });
+    });
+
+    it('needs an address at the allowed domain, once there is one', async () => {
+      const { ask, value, accounts } = await seeded();
+      await value(SYSTEM, 'session.setOnboarding', { adminSignUpOpen: true, emailDomain: 'Company.test' });
+      accounts.get.mockResolvedValue({ ...newcomer(true), email: 'x@fake-company.test' });
+      expect(await ask('fake', 'session.startSession')).toMatchObject({ ok: false, problem: { code: 'ADDRESS_NOT_ALLOWED' } });
+      const person = { displayName: 'Nia Cole', email: 'nia@gmail.test', phone: '1', role: 'MANAGER', jobTitle: '', department: '', branch: 'Head office' };
+      expect(status(await ask(SYSTEM, 'admin.createUser', person))).toBe(422);
+      accounts.get.mockResolvedValue(newcomer(true));
+      expect(await value('real', 'session.startSession')).toMatchObject({ roles: ['SYSTEM_ADMIN'] });
+      expect(status(await ask(SYSTEM, 'session.setOnboarding', { adminSignUpOpen: true, emailDomain: '@company.test' }))).toBe(422);
+    });
+
+    it('is refused once sign-up is closed, even after a reset', async () => {
+      const { ask, value, accounts, table } = await seeded();
+      accounts.get.mockResolvedValue(newcomer(true));
+      expect(status(await ask(MANAGER, 'session.setOnboarding', { adminSignUpOpen: false, emailDomain: null }))).toBe(403);
+      await value(SYSTEM, 'session.setOnboarding', { adminSignUpOpen: false, emailDomain: null });
+      expect(table(SIGNAL_TABLE).get(SIGNAL_ROW)).toMatchObject({ adminSignUpOpen: false });
+      await value(SYSTEM, 'session.resetData');
+      expect(await ask('late', 'session.startSession')).toMatchObject({ ok: false, problem: { code: 'NO_ACCESS' } });
+      await value(SYSTEM, 'session.setOnboarding', { adminSignUpOpen: true, emailDomain: null });
+      expect(await value('late', 'session.startSession')).toMatchObject({ roles: ['SYSTEM_ADMIN'] });
+    });
+  });
+
   it('never writes a password to the database', async () => {
     const { value, table } = await seeded();
     const { password } = await value<{ password: string }>(SYSTEM, 'admin.issueTemporaryPassword', SALES);
@@ -210,11 +250,12 @@ describe('the server', () => {
 describe('settings', () => {
   it('match between the browser and the server', () => {
     expect(config.FUNCTION_ID).toBe(FUNCTION_ID);
+    expect(config.SIGNAL_PATH).toBe(`/tablesdb/${DATABASE_ID}/tables/${SIGNAL_TABLE}/rows/${SIGNAL_ROW}`);
     expect(config.SIGNAL_CHANNEL).toBe(`tablesdb.${DATABASE_ID}.tables.${SIGNAL_TABLE}.rows`);
   });
 
   it('let browsers read the signal table and no other', () => {
-    expect(TABLE_DEFINITIONS.filter((t) => t.readableBySignedIn).map((t) => t.id)).toEqual([SIGNAL_TABLE]);
+    expect(TABLE_DEFINITIONS.filter((t) => t.isPublic).map((t) => t.id)).toEqual([SIGNAL_TABLE]);
   });
 
   it('use IDs that Appwrite accepts', () => {

@@ -105,6 +105,14 @@ export interface UserRecord {
   phone?: string;
 }
 
+/** Who may join, where people sign in for real. */
+export interface OnboardingSettings {
+  /** While open, anyone who confirms their email becomes an administrator. */
+  adminSignUpOpen: boolean;
+  /** Such as `company.com`. Only these addresses can join. Null allows any. People already here are not affected. */
+  emailDomain: string | null;
+}
+
 export interface UserPreferences {
   tableDensity: 'comfortable' | 'compact';
   defaultOrderPageSize: 8 | 15 | 25;

@@ -115,7 +115,7 @@ export class Store {
     for (const [table, ids] of removed) {
       for (const batch of chunks(ids)) operations.push({ ...on(table), action: 'bulkDelete', data: { queries: [Query.equal('$id', batch)] } });
     }
-    operations.push({ ...on(SIGNAL_TABLE), action: 'upsert', rowId: SIGNAL_ROW, data: { revision } });
+    operations.push({ ...on(SIGNAL_TABLE), action: 'upsert', rowId: SIGNAL_ROW, data: { revision, adminSignUpOpen: state.onboarding.adminSignUpOpen } });
 
     try {
       const { $id: transactionId } = await this.database.createTransaction({ ttl: 60 });

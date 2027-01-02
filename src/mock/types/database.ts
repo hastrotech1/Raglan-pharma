@@ -8,6 +8,7 @@ import type {
   DispatchRecord,
   Invoice,
   InvoiceAttempt,
+  OnboardingSettings,
   Order,
   OrderStatusHistoryEntry,
   PickList,
@@ -48,6 +49,8 @@ export interface MockDatabaseState {
   /** Salted hashes, by user id. Someone without one still uses the shared password. */
   credentials: Record<string, { salt: string; hash: string }>;
   passwordResets: Array<{ userId: string; salt: string; codeHash: string; expiresAt: number; attempts: number; token: string | null }>;
+  /** Used only with Appwrite. */
+  onboarding: OnboardingSettings;
   sequences: {
     order: number;
     pickList: number;

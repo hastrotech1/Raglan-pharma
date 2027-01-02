@@ -11,6 +11,7 @@ import type {
   DispatchRecord,
   Invoice,
   InvoiceAttempt,
+  OnboardingSettings,
   OrderDetailBundle,
   OrderStatus,
   OrderSummaryView,
@@ -313,6 +314,25 @@ export interface NotificationService {
 
 export interface ReportService {
   getReportSummary(actorId: string): Promise<ReportSummary>;
+}
+
+/** What an emailed link carries. It works once, for an hour. */
+export interface EmailedLink {
+  userId: string;
+  secret: string;
+}
+
+/** Everything that needs email. Only for accounts: no order, credit or invoice email is ever sent. */
+export interface EmailLinks {
+  /** While it is open, anyone who confirms their email becomes an administrator. */
+  isAdminSignUpOpen(): Promise<boolean>;
+  getSettings(): Promise<OnboardingSettings>;
+  saveSettings(settings: OnboardingSettings): Promise<void>;
+  signUpAdmin(input: { displayName: string; email: string; password: string }): Promise<void>;
+  confirmEmail(link: EmailedLink): Promise<void>;
+  /** For a new person and for a forgotten password. Answers the same whether or not the address has an account. */
+  sendPasswordLink(email: string): Promise<void>;
+  setPassword(link: EmailedLink, password: string): Promise<void>;
 }
 
 /**

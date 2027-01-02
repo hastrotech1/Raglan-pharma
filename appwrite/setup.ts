@@ -61,7 +61,7 @@ async function createTables(): Promise<void> {
       databaseId: DATABASE_ID,
       tableId: table.id,
       name: table.name,
-      permissions: table.readableBySignedIn ? [Permission.read(Role.users())] : [],
+      permissions: table.isPublic ? [Permission.read(Role.any())] : [],
       columns: table.columns,
       indexes: table.indexes,
     });
@@ -173,7 +173,7 @@ try {
   await addStartingData();
   await deployFunction();
   if (!process.argv.includes('--no-check')) await checkIt();
-  console.log('Done.');
+  console.log('Done. Now open /admin-sign-up on the app and create your own administrator account. Anyone can, until an administrator closes sign-up in Preferences.');
 } catch (error) {
   console.error(`\nSetup stopped: ${error instanceof Error ? error.message : String(error)}`);
   if (codeOf(error) === 401) console.error('The API key is missing a permission, or belongs to another project. docs/APPWRITE.md lists the permissions.');

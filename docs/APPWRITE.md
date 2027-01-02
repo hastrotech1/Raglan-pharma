@@ -30,7 +30,10 @@ Setup is safe to run again, with a new key. It updates the server function to th
 ## During a demonstration
 
 - **Sign in** with an email from **Browse directory** and the shared password. To act as two people at once, use two browsers, or a normal and a private window.
-- **New people** are added in **Administration**. Then use **Give temporary password** in their **Actions** menu, and hand it over yourself. No email is sent.
+- **Administrators** create their own account at `/admin-sign-up`, also linked from the login page, and confirm it from an email. **The page is open: anyone who finds it can become an administrator.** Close it in **Preferences** when you do not need it, and always before real data goes in.
+- **Any email provider works,** such as Gmail or Yahoo. To accept only company addresses later, an administrator enters the domain in **Preferences**. People who already joined stay.
+- **New people** are added by an administrator in **Administration**, with their role. They get an email with a link that confirms their address and lets them choose a password. **Actions** sends it again, or gives a temporary password to hand over yourself.
+- **Email is only for accounts.** No order, credit or invoice email is ever sent. Addresses ending in `.example`, such as the ten starting accounts, have no inbox and get nothing.
 - **Reset data** is in **Preferences**, for the System Administrator only. It clears everyone's orders and client changes, and keeps the users.
 
 ## How it works
@@ -55,7 +58,10 @@ browser ◄─ "something changed" ─── Appwrite Realtime ◄── signal 
 - **The first request after a quiet spell is slower,** by a second or two, while Appwrite starts the function.
 - **Everyone shares one password** until they change it, so anyone who has it can sign in as anyone.
 - Appwrite lets anyone who finds the project ID register an account. Without a user record in the app, that account can see and do nothing.
-- Password reset by email is off. There are no backups.
+- **Account emails come from Appwrite,** in its wording: the one for new people says "password reset". Changing the sender or the text needs a paid plan and your own mail service. They can land in spam.
+- **Emailed links last an hour,** and work once. Signing in, or **Forgot password**, sends a new one.
+- Appwrite limits how many links one network can ask for, to about ten an hour. After that, give temporary passwords.
+- There are no backups.
 
 ## When something is wrong
 
@@ -63,6 +69,7 @@ browser ◄─ "something changed" ─── Appwrite Realtime ◄── signal 
 | --- | --- |
 | "The system did not respond" on every sign-in | Appwrite does not know this website. Add its address to `APP_HOSTS` and run setup again, or add it in the console as a web platform |
 | The same, and it worked last week | The project may be paused. Restore it in the console |
+| No email arrives | Look in spam. Then send the link again, or use **Give temporary password** |
 | Setup says a permission is missing | Create a new key with every permission above |
 | "Reference" and eight characters in an error | In the console, open **Functions**, **oms-api**, **Executions**, and search the error logs for it |
 | Changes appear only after a reload | The network blocks WebSockets. Try another network |

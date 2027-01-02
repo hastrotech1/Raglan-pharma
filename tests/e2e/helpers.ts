@@ -60,9 +60,14 @@ export async function begin(page: Page, role: Role) {
   await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();
 }
 
-/** Changes role with the selector in the top bar. On Appwrite, signs in as someone else. */
+/** Changes role with the selector in the top bar. On Appwrite, signs out, then in as someone else. */
 export async function become(page: Page, role: Role) {
-  if (PASSWORD) return begin(page, role);
+  if (PASSWORD) {
+    await page.getByRole('button', { name: /^Role .*Your account$/ }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page.getByLabel(/^Password/)).toBeVisible();
+    return begin(page, role);
+  }
   await page.getByRole('button', { name: /^Role .*Change role$/ }).click();
   await page.getByRole('menuitemradio', { name: new RegExp(`^${role}`) }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();

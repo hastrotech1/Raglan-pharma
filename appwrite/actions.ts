@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DOMAIN } from '@/src/app/config/access';
 import { permissionsFor } from '@/src/app/config/permissions';
 import { createSeedState } from '@/src/mock/data';
 import { adminMock } from '@/src/mock/services/admin.mock';
@@ -17,7 +18,7 @@ import { loadState, saveState } from '@/src/mock/store/database';
 import { clearFiles } from '@/src/mock/store/files';
 import { problem } from '@/src/mock/store/network';
 import { ROLE_DEFINITIONS } from '@/src/app/config/roles';
-import { ORDER_STATUSES, type PermissionCode, type RoleCode, type UserRecord } from '@/src/types/domain';
+import { ORDER_STATUSES, type OnboardingSettings, type PermissionCode, type RoleCode, type UserRecord } from '@/src/types/domain';
 
 /**
  * Everything a browser can ask the server to do.
@@ -70,6 +71,7 @@ const clientFile = z.object({
   accountReferenceNotes: note,
   verifiedChecklistConfirmed: z.boolean(),
 });
+const onboarding = z.object({ adminSignUpOpen: z.boolean(), emailDomain: z.string().toLowerCase().regex(DOMAIN).nullable() });
 const roles = ROLE_DEFINITIONS.map((r) => r.code) as [RoleCode, ...RoleCode[]];
 const user = z.object({ displayName: line, email: line, phone: line, role: z.enum(roles), jobTitle: line, department: line, branch: line });
 const allPermissions = new Set<string>();
@@ -100,12 +102,26 @@ export const ACTIONS: Record<string, Action> = {
     return reader?.status === 'ACTIVE' ? users.map((u) => directoryEntry(u, reader)) : [];
   }),
   'session.startSession': action([], (actorId) => authMock.startSession(actorId)),
+  'session.getOnboarding': action([], async (actorId) => {
+    const state = loadState();
+    requirePermission(getActor(state, actorId), 'user-role:assign');
+    return state.onboarding;
+  }),
+  'session.setOnboarding': action([onboarding], async (actorId, next) => {
+    const state = loadState();
+    const actor = getActor(state, actorId);
+    requirePermission(actor, 'user-role:assign');
+    const words = ({ adminSignUpOpen, emailDomain }: OnboardingSettings) => `${adminSignUpOpen ? 'open' : 'closed'}, ${emailDomain ?? 'any address'}`;
+    audit(state, { entityType: 'CONFIG', entityId: 'administrator sign-up', eventType: 'CONFIG_UPDATED', previousState: words(state.onboarding), newState: words(next), actor });
+    state.onboarding = next;
+    saveState(state);
+  }),
   /** Users stay, so that nobody in a review loses their account. */
   'session.resetData': action([], async (actorId) => {
     const state = loadState();
     const actor = getActor(state, actorId);
     requirePermission(actor, 'config:manage');
-    const { users: _users, clock: _clock, sequences, ...seed } = createSeedState();
+    const { users: _users, clock: _clock, onboarding: _onboarding, sequences, ...seed } = createSeedState();
     // Record numbers carry on, because the users who stay already hold some of them.
     Object.assign(state, seed, { sequences: { ...sequences, record: state.sequences.record, audit: state.sequences.audit } });
     audit(state, { entityType: 'CONFIG', entityId: 'data', eventType: 'DATA_RESET', previousState: null, newState: null, actor });
