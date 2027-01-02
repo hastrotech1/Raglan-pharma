@@ -140,7 +140,7 @@ export const DECISION_BY_ID = {
   'OD-22': {
     topic: 'Hosting and recovery',
     question: 'Where will the system run, and how fast must it recover?',
-    currentBehaviour: 'The demonstration runs on Appwrite Cloud, on servers in Frankfurt. There is no recovery plan.',
+    currentBehaviour: 'This version runs on Appwrite Cloud in Frankfurt, or only in the browser when that is not connected. There is no recovery plan.',
     owner: 'IT',
   },
   'OD-23': {
