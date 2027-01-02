@@ -242,6 +242,8 @@ export interface ReportService {
  */
 export interface DemoSessionService {
   getDemoUsers(): Promise<UserRecord[]>;
+  /** Simulated. The password is compared and dropped, and no token comes back. */
+  signIn(email: string, password: string): Promise<UserRecord>;
   startSession(userId: string): Promise<UserRecord>;
   resetDemoData(): Promise<void>;
   setOutage(on: boolean): Promise<void>;

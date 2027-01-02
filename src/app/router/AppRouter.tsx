@@ -1,8 +1,8 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { navItemForPath } from '@/src/app/config/navigation';
 import { AppShell } from '@/src/app/layouts/AppShell';
-import { ScenarioProvider } from '@/src/app/providers/ScenarioContext';
+import { ScenarioProvider, useScenario } from '@/src/app/providers/ScenarioContext';
 import { useDemoSession, useSession } from '@/src/app/providers/SessionContext';
 import { ErrorBoundary } from '@/src/components/feedback/ErrorBoundary';
 import { ErrorState } from '@/src/components/feedback/StateDisplays';
@@ -11,7 +11,7 @@ import { NoAccessPage, NotFoundPage } from '@/src/app/router/MessagePages';
 import { lazyPage } from '@/src/app/router/lazyPage';
 
 // Each page is its own download, fetched the first time someone opens it.
-const StartPage = lazyPage(() => import('@/src/features/start/StartPage'));
+const LoginPage = lazyPage(() => import('@/src/features/auth/LoginPage'));
 const DashboardPage = lazyPage(() => import('@/src/features/dashboard/DashboardPage'));
 const OrdersListPage = lazyPage(() => import('@/src/features/orders/OrdersListPage'));
 const OrderFormPage = lazyPage(() => import('@/src/features/orders/OrderFormPage'));
@@ -33,13 +33,13 @@ const ProfilePage = lazyPage(() => import('@/src/features/profile/ProfilePage'))
 const SettingsPage = lazyPage(() => import('@/src/features/settings/SettingsPage'));
 const DemoGuidePage = lazyPage(() => import('@/src/features/demo-guide/DemoGuidePage'));
 
-/** Sends visitors with no demo role to the start page, then back to where they were going. */
+/** Sends visitors who are not signed in to the login page, then back to where they were going. */
 function RequireDemoUser() {
   const { usersQuery, activeUser } = useDemoSession();
   const { pathname, search } = useLocation();
   if (usersQuery.isPending) return <PageSkeleton />;
   if (usersQuery.isError) return <ErrorState error={usersQuery.error} onRetry={() => void usersQuery.refetch()} />;
-  if (!activeUser) return <Navigate to="/start" replace state={{ from: pathname + search }} />;
+  if (!activeUser) return <Navigate to="/login" replace state={{ from: pathname + search }} />;
   return <AppShell />;
 }
 
@@ -51,13 +51,25 @@ function RoleGuard() {
   return <Outlet />;
 }
 
+/** A page of its own, so that the next person does not land where the last one left off. */
+function SignOut() {
+  const { activeUser, endSession } = useDemoSession();
+  const { leave } = useScenario();
+  useEffect(() => {
+    leave();
+    endSession();
+  }, [endSession, leave]);
+  return activeUser ? <PageSkeleton /> : <Navigate to="/login" replace />;
+}
+
 export function AppRoutes() {
   return (
     <ScenarioProvider>
       <ErrorBoundary>
         <Suspense fallback={<PageSkeleton />}>
           <Routes>
-            <Route path="/start" element={<StartPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/sign-out" element={<SignOut />} />
             <Route element={<RequireDemoUser />}>
               <Route element={<RoleGuard />}>
                 <Route index element={<DashboardPage />} />

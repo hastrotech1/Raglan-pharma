@@ -51,6 +51,8 @@ export function ScenarioProvider({ children }: { children: ReactNode }) {
     [navigate, pushToast, save, switchRole],
   );
 
+  const leave = useCallback(() => save(null), [save]);
+
   const scenario = SCENARIOS.find((s) => s.id === progress?.scenarioId) ?? null;
   const stepIndex = progress?.stepIndex ?? 0;
 
@@ -66,9 +68,9 @@ export function ScenarioProvider({ children }: { children: ReactNode }) {
       goToStep: async (index) => {
         if (scenario) await open(scenario, index);
       },
-      leave: () => save(null),
+      leave,
     }),
-    [open, resetDemoData, save, scenario, stepIndex],
+    [leave, open, resetDemoData, scenario, stepIndex],
   );
   return <ScenarioContext.Provider value={value}>{children}</ScenarioContext.Provider>;
 }

@@ -58,16 +58,19 @@ test.describe('every page of every role', () => {
     });
   }
 
-  test('the start page is accessible', async ({ page }) => {
-    await page.goto('/start');
+  test('the login page is accessible, and fits a phone', async ({ page }) => {
+    await page.goto('/login');
     await settled(page);
+    await page.getByText('Guided scenarios').click();
     await scan(page);
+    await page.setViewportSize({ width: 375, height: 740 });
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
 });
 
 test('a pick can be done with the keyboard alone', async ({ page }) => {
-  await page.goto('/start');
-  const card = page.getByRole('main').getByRole('button', { name: /^Warehouse Team Member/ });
+  await page.goto('/login');
+  const card = page.getByRole('main').getByRole('button', { name: /^Warehouse Team Member/ }).first();
   await card.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();
@@ -139,7 +142,7 @@ test('an outage shows an error, and turning it off recovers', async ({ page }) =
 test('the first load leaves out other pages', async ({ page }) => {
   const scripts: string[] = [];
   page.on('response', (r) => r.url().endsWith('.js') && scripts.push(r.url()));
-  await page.goto('/start');
+  await page.goto('/login');
   await settled(page);
   expect(scripts.filter((s) => /AdminPage|OrderFormPage|ReportsPage|WarehouseCheckPage/.test(s))).toEqual([]);
 });

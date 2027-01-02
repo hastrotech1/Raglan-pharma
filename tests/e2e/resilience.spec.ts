@@ -31,9 +31,9 @@ plain('a page that keeps failing says so without looping, and Try again recovers
   await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
 });
 
-plain('the start page explains a failed download instead of staying blank', async ({ page }) => {
-  await page.route(/\/assets\/StartPage.*\.js/, (route) => route.abort());
-  await page.goto('/start');
+plain('the login page explains a failed download instead of staying blank', async ({ page }) => {
+  await page.route(/\/assets\/LoginPage.*\.js/, (route) => route.abort());
+  await page.goto('/login');
   await expect(page.getByRole('alert')).toContainText('could not be downloaded');
 });
 
@@ -65,6 +65,8 @@ test('a draft changed in another tab is not overwritten', async ({ page, context
   await begin(page, 'Salesman');
   const path = await saveDraft(page);
   const other = await context.newPage();
+  // Each tab signs in for itself.
+  await begin(other, 'Salesman');
   for (const tab of [page, other]) {
     await tab.goto(`${path}/edit`);
     await expect(tab.getByLabel(/^Notes/)).toBeVisible();

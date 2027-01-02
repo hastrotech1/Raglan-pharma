@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
+import { DEMO_PASSWORD } from '@/src/app/config/demo-access';
 import { navForRole } from '@/src/app/config/navigation';
 import { ROLE_DEFINITIONS } from '@/src/app/config/roles';
 import { setSimulatedOutage } from '@/src/mock/store/network';
-import { orderService } from '@/src/services';
+import { adminService, orderService, sessionService } from '@/src/services';
 import { renderApp } from './render';
 
 const LONG = { timeout: 5000 };
@@ -25,10 +26,50 @@ describe('roles', () => {
     expect(screen.queryByRole('heading', { name: 'Credit applications' })).not.toBeInTheDocument();
   });
 
-  it('asks for a role, never for a password', async () => {
-    const { container } = renderApp('/orders');
-    await heading(/whose screens/i);
-    expect(container.querySelector('input')).toBeNull();
+});
+
+describe('login', () => {
+  const email = () => screen.getByRole('textbox', { name: 'Email' });
+
+  it('comes first, and then opens the page that was asked for', async () => {
+    const user = userEvent.setup();
+    renderApp('/orders');
+    await heading('Sign in to Raglan OMS');
+    await user.type(email(), 'Alice.Bennett@raglan-demo.example');
+    await user.type(screen.getByLabelText('Password'), DEMO_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await heading('Orders');
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(DEMO_PASSWORD);
+  });
+
+  it('refuses a wrong password, an unknown email and a disabled account', async () => {
+    await adminService.updateUserStatus('u-sys-1', 'u-wh-1', 'DISABLED');
+    await expect(sessionService.signIn('alice.bennett@raglan-demo.example', 'wrong')).rejects.toThrow('do not match');
+    await expect(sessionService.signIn('someone@raglan-demo.example', DEMO_PASSWORD)).rejects.toThrow('do not match');
+    await expect(sessionService.signIn('tomoko.sato@raglan-demo.example', DEMO_PASSWORD)).rejects.toThrow('disabled');
+  });
+
+  it('explains what is missing and what was wrong', async () => {
+    const user = userEvent.setup();
+    renderApp('/login');
+    await heading('Sign in to Raglan OMS');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(email()).toHaveAccessibleDescription('Enter an email address.'));
+    await user.type(email(), 'alice.bennett@raglan-demo.example');
+    await user.type(screen.getByLabelText('Password'), 'wrong');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('do not match a demo account');
+  });
+
+  it('returns after signing out, and forgets the last page', async () => {
+    const user = userEvent.setup();
+    renderApp('/clients', 'u-sales-1');
+    await heading('My clients');
+    await user.click(screen.getByRole('button', { name: /^Demo role/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+    await heading('Sign in to Raglan OMS');
+    await user.click(await screen.findByRole('button', { name: /^Manager/ }));
+    await heading(/dashboard/i);
   });
 });
 
