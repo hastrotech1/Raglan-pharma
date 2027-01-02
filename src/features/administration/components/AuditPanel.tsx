@@ -5,13 +5,13 @@ import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
 import { Section } from '@/src/components/layout/Section';
 import { DataTable, Pagination } from '@/src/components/tables/DataTable';
 import { Label, Select } from '@/src/components/ui/FormControls';
-import { eventLabel } from '@/src/features/administration/labels';
+import { eventLabel, permissionChangeText } from '@/src/features/administration/labels';
 import { formatDateTime } from '@/src/lib/utils';
 import { adminService } from '@/src/services';
 import type { AuditLogEntry } from '@/src/types/domain';
 
 const PAGE_SIZE = 15;
-const TYPES: AuditLogEntry['entityType'][] = ['ORDER', 'CLIENT', 'USER', 'CONFIG'];
+const TYPES: AuditLogEntry['entityType'][] = ['ORDER', 'CLIENT', 'USER', 'CONFIG', 'PRODUCT', 'REFERENCE'];
 
 export function AuditPanel() {
   const { activeUser } = useSession();
@@ -41,6 +41,8 @@ export function AuditPanel() {
           <option value="ORDER">Orders</option>
           <option value="CLIENT">Clients</option>
           <option value="USER">Users</option>
+          <option value="PRODUCT">Products and stock</option>
+          <option value="REFERENCE">Reference lists</option>
           <option value="CONFIG">Settings</option>
         </Select>
       </div>
@@ -63,8 +65,10 @@ export function AuditPanel() {
                   {
                     header: 'Change',
                     hideBelow: 'md',
-                    cell: (e) =>
-                      e.newState && e.newState !== e.previousState ? `${e.previousState ? eventLabel(e.previousState) : 'New'} to ${eventLabel(e.newState)}` : 'No status change',
+                    cell: (e) => {
+                      if (e.eventType === 'USER_PERMISSIONS_CHANGED') return permissionChangeText(e.newState);
+                      return e.newState && e.newState !== e.previousState ? `${e.previousState ? eventLabel(e.previousState) : 'New'} to ${eventLabel(e.newState)}` : 'No status change';
+                    },
                   },
                 ]}
               />

@@ -1,16 +1,20 @@
 import { useDeferredValue } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { Download, Plus, Search } from 'lucide-react';
+import { seesOwnRecordsOnly, seesWarehouseViewOnly } from '@/src/app/config/permissions';
 import { useSession } from '@/src/app/providers/SessionContext';
+import { useToast } from '@/src/components/feedback/Toasts';
 import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
 import { PageHeader } from '@/src/components/layout/PageHeader';
-import { OrderProgress, statusLabel } from '@/src/components/shared/StatusBadge';
+import { OrderProgress, statusDetailLabel, statusLabel } from '@/src/components/shared/StatusBadge';
 import { DataTable, Pagination } from '@/src/components/tables/DataTable';
 import { Button, ButtonLink } from '@/src/components/ui/Button';
 import { Input, Label, Select } from '@/src/components/ui/FormControls';
+import { saveCsv } from '@/src/lib/csv';
 import { formatDateTime, plural } from '@/src/lib/utils';
 import { orderService } from '@/src/services';
+import { errorMessage } from '@/src/services/errors';
 import type { OrderFilterParams } from '@/src/services/contracts';
 import { ORDER_STATUSES } from '@/src/types/domain';
 
@@ -24,6 +28,7 @@ const SORTS: Array<{ value: NonNullable<OrderFilterParams['sort']>; label: strin
 
 export default function OrdersListPage() {
   const { activeUser, hasPermission, preferences } = useSession();
+  const { pushToast } = useToast();
   // Filters live in the address, so a filtered list can be bookmarked and survives the Back button.
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
@@ -53,19 +58,51 @@ export default function OrdersListPage() {
     placeholderData: keepPreviousData,
   });
 
+  const exporting = useMutation({
+    mutationFn: () => orderService.getOrders(activeUser.id, { ...filters, page: 1, pageSize: 100_000 }),
+    onSuccess: ({ data }) => {
+      const showPrices = !seesWarehouseViewOnly(activeUser);
+      saveCsv('raglan-orders.csv', [
+        ['Reference', 'Client', 'Account', 'Status', 'Progress', 'Salesman', 'Postcode', 'Lines', 'Units', ...(showPrices ? ['Subtotal'] : []), 'Submitted', 'Updated'],
+        ...data.map((o) => [
+          o.reference ?? 'Draft',
+          o.clientName,
+          o.clientAccountNumber,
+          o.cancelled ? 'Cancelled' : statusLabel(o.status),
+          statusDetailLabel(o.statusDetail),
+          o.salesmanName,
+          o.delivery.postcode,
+          o.lines.length,
+          o.lines.reduce((sum, l) => sum + l.quantity, 0),
+          ...(showPrices ? [o.lines.reduce((sum, l) => sum + Number(l.unitPriceSnapshot ?? 0) * l.quantity, 0).toFixed(2)] : []),
+          o.submittedAt ? formatDateTime(o.submittedAt) : '',
+          formatDateTime(o.updatedAt),
+        ]),
+      ]);
+      pushToast({ tone: 'success', title: `${plural(data.length, 'order')} exported`, description: 'Every order that matches your search, on all pages.' });
+    },
+    onError: (error) => pushToast({ tone: 'danger', title: 'Orders not exported', description: errorMessage(error) }),
+  });
+
   return (
     <>
       <PageHeader
         breadcrumbs={[{ label: 'Orders' }]}
         title="Orders"
-        description={hasPermission('order:read:own') ? 'Orders you have captured.' : 'Orders this role can see.'}
+        description={seesOwnRecordsOnly(activeUser) ? 'Orders you have captured.' : 'Orders this role can see.'}
         actions={
-          canCreate && (
-            <ButtonLink to="/orders/new" size="lg">
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              New order
-            </ButtonLink>
-          )
+          <>
+            <Button variant="secondary" size="lg" disabled={exporting.isPending} onClick={() => exporting.mutate()}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Export
+            </Button>
+            {canCreate && (
+              <ButtonLink to="/orders/new" size="lg">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                New order
+              </ButtonLink>
+            )}
+          </>
         }
       />
       <div role="search" aria-label="Orders" className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

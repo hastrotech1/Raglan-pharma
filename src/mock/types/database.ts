@@ -23,7 +23,7 @@ import type {
 
 /** The whole mock dataset, as kept in browser storage. */
 export interface MockDatabaseState {
-  /** Demo clock. Starts at the same moment after every reset so demonstrations repeat exactly. */
+  /** The app's clock. Starts at the same moment after every reset, so runs repeat exactly. */
   clock: string;
   users: UserRecord[];
   clients: Client[];
@@ -45,6 +45,9 @@ export interface MockDatabaseState {
   auditLogs: AuditLogEntry[];
   reasonCodes: ReasonCode[];
   config: SystemConfigSettings;
+  /** Salted hashes, by user id. Someone without one still uses the shared password. */
+  credentials: Record<string, { salt: string; hash: string }>;
+  passwordResets: Array<{ userId: string; salt: string; codeHash: string; expiresAt: number; attempts: number; token: string | null }>;
   sequences: {
     order: number;
     pickList: number;

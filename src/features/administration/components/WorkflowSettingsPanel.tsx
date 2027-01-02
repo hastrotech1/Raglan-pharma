@@ -30,16 +30,16 @@ export function WorkflowSettingsPanel() {
   const config = useQuery({ queryKey: ['config'], queryFn: () => adminService.getConfig() });
   const update = useAction({
     run: ({ key, value }: Change) => adminService.updateConfig(activeUser.id, key, value),
-    success: () => ({ title: 'Demo setting changed' }),
+    success: () => ({ title: 'Setting changed' }),
     failureTitle: 'Setting not changed',
   });
 
   return (
-    <Section title="Demo settings" description="Each stands in for a decision Raglan has not made. Change one to see the effect." flush>
+    <Section title="Workflow settings" description="Each stands in for a decision Raglan has not made. Change one to see the effect." flush>
       <QueryView query={config}>
         {(data) => (
           <div className="divide-y divide-slate-200">
-            <Setting id="account-check" title="Check existing accounts" note={<DecisionNote id="OD-04">When on, orders for flagged demo clients stop for review.</DecisionNote>}>
+            <Setting id="account-check" title="Check existing accounts" note={<DecisionNote id="OD-04">When on, orders for flagged clients stop for review.</DecisionNote>}>
               <Select
                 id="account-check"
                 value={data['workflow.accountCheck.enabled'] ? 'on' : 'off'}
@@ -50,7 +50,7 @@ export function WorkflowSettingsPanel() {
                 <option value="off">Off</option>
               </Select>
             </Setting>
-            <Setting id="separation" title="Picker cannot check their own pick" note={<DecisionNote id="OD-18">The mock service refuses the check when this is on.</DecisionNote>}>
+            <Setting id="separation" title="Picker cannot check their own pick" note={<DecisionNote id="OD-18">The check is refused when this is on.</DecisionNote>}>
               <Select
                 id="separation"
                 value={data['warehouse.segregationPickCheck'] ? 'on' : 'off'}
@@ -61,7 +61,7 @@ export function WorkflowSettingsPanel() {
                 <option value="off">Off</option>
               </Select>
             </Setting>
-            <Setting id="threshold" title="Failed checks before a manager is alerted" note={<DecisionNote id="OD-05">Not set by default. Any number here is only for the demonstration.</DecisionNote>}>
+            <Setting id="threshold" title="Failed checks before a manager is alerted" note={<DecisionNote id="OD-05">Not set by default.</DecisionNote>}>
               <Select
                 id="threshold"
                 value={data['warehouse.failedCheckAlertThreshold'] ?? ''}
@@ -71,7 +71,7 @@ export function WorkflowSettingsPanel() {
                 <option value="">Not set</option>
                 {[1, 2, 3, 4].map((n) => (
                   <option key={n} value={n}>
-                    {n} (example)
+                    {n}
                   </option>
                 ))}
               </Select>
@@ -84,7 +84,7 @@ export function WorkflowSettingsPanel() {
                 onChange={(e) => update.mutate({ key: 'pricing.currency', value: e.target.value || null })}
               >
                 <option value="">Not set</option>
-                <option value="GBP">GBP (example)</option>
+                <option value="GBP">GBP</option>
               </Select>
             </Setting>
           </div>

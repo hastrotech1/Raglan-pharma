@@ -19,7 +19,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   useEffect(() => {
-    document.title = `${title} | Raglan OMS demo`;
+    document.title = `${title} | Raglan OMS`;
   }, [title]);
 
   return (

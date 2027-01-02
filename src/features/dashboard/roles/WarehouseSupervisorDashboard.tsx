@@ -30,7 +30,7 @@ export default function WarehouseSupervisorDashboard() {
           { label: 'Waiting for a check', value: queue.data?.length ?? '…', to: '/warehouse/check', attention: Boolean(queue.data?.length) },
           { label: 'Out for re-pick', value: repicks.length, attention: repicks.length > 0 },
           { label: 'Failed checks', value: failed.length, hint: `of ${checks.length} recorded`, to: '/warehouse/check?tab=history' },
-          { label: 'Checks passed', value: firstTime === null ? '…' : `${firstTime}%`, hint: 'Mock data, no target (OD-01)' },
+          { label: 'Checks passed', value: firstTime === null ? '…' : `${firstTime}%`, hint: 'No target set (OD-01)' },
         ]}
       />
       <div className="grid gap-6 lg:grid-cols-2">
@@ -71,7 +71,7 @@ export default function WarehouseSupervisorDashboard() {
           )}
         </Section>
       </div>
-      <Section title="Failed checks by reason" description="Mock data">
+      <Section title="Failed checks by reason">
         <HorizontalBarChart
           emptyMessage="No failed checks."
           data={[...new Set(failed.map((c) => c.reasonCode ?? 'Not given'))].map((code) => ({

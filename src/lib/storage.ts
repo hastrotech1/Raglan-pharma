@@ -4,8 +4,8 @@ type Lifetime = 'visit' | 'browser';
 const storageFor = (lifetime: Lifetime) => (lifetime === 'visit' ? window.sessionStorage : window.localStorage);
 
 /**
- * Browser storage for preferences and demo state only. No token or credential is ever kept here:
- * the prototype has none.
+ * Browser storage for preferences and app state only. No token or credential is ever kept here:
+ * the app has none.
  */
 export function readStored<T>(key: string, fallback: T, lifetime: Lifetime = 'browser'): T {
   try {

@@ -1,14 +1,14 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { permissionsForRoles } from '@/src/app/config/permissions';
+import { permissionsFor } from '@/src/app/config/permissions';
 import { ROLE_BY_CODE } from '@/src/app/config/roles';
 import { readStored, writeStored } from '@/src/lib/storage';
 import { sessionService } from '@/src/services';
 import type { PermissionCode, RoleCode, UserPreferences, UserRecord } from '@/src/types/domain';
 
-/** Which demo user is signed in. A user id, not a credential, and gone when the tab closes. */
-const USER_KEY = 'raglan-oms-demo-user';
-const PREFERENCES_KEY = 'raglan-oms-demo-preferences';
+/** Which user is signed in. A user id, not a credential, and gone when the tab closes. */
+const USER_KEY = 'raglan-oms-user';
+const PREFERENCES_KEY = 'raglan-oms-preferences';
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   tableDensity: 'comfortable',
@@ -17,24 +17,24 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   confirmBeforeSubmit: true,
 };
 
-interface DemoSession {
+interface Session {
   usersQuery: UseQueryResult<UserRecord[]>;
   activeUser: UserRecord | null;
   preferences: UserPreferences;
   updatePreferences: (patch: Partial<UserPreferences>) => void;
   signIn: (email: string, password: string) => Promise<UserRecord>;
   switchUser: (userId: string) => Promise<UserRecord>;
-  /** Becomes the first active demo user who holds this role. */
+  /** Becomes the first active user who holds this role. */
   switchRole: (role: RoleCode) => Promise<UserRecord>;
   endSession: () => void;
-  resetDemoData: () => Promise<void>;
+  resetData: () => Promise<void>;
 }
 
-const SessionContext = createContext<DemoSession | null>(null);
+const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const usersQuery = useQuery({ queryKey: ['demo-users'], queryFn: () => sessionService.getDemoUsers() });
+  const usersQuery = useQuery({ queryKey: ['accounts'], queryFn: () => sessionService.getAccounts() });
   const [userId, setUserId] = useState<string | null>(() => readStored<string | null>(USER_KEY, null, 'visit'));
   const [preferences, setPreferences] = useState<UserPreferences>(() => ({
     ...DEFAULT_PREFERENCES,
@@ -50,7 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const enter = useCallback(
     async (user: UserRecord) => {
-      await queryClient.invalidateQueries({ queryKey: ['demo-users'] });
+      await queryClient.invalidateQueries({ queryKey: ['accounts'] });
       chooseUser(user.id);
       return user;
     },
@@ -63,9 +63,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const switchRole = useCallback(
     async (role: RoleCode) => {
-      const candidates = (await sessionService.getDemoUsers()).filter((u) => u.status === 'ACTIVE' && u.roles[0] === role);
+      const candidates = (await sessionService.getAccounts()).filter((u) => u.status === 'ACTIVE' && u.roles[0] === role);
       const user = candidates.find((u) => u.id === ROLE_BY_CODE[role].defaultUserId) ?? candidates[0];
-      if (!user) throw new Error(`No active demo user has the ${ROLE_BY_CODE[role].label} role. Reset the demo data to bring one back.`);
+      if (!user) throw new Error(`No active user has the ${ROLE_BY_CODE[role].label} role. Reset the data to bring one back.`);
       return switchUser(user.id);
     },
     [switchUser],
@@ -73,8 +73,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const endSession = useCallback(() => chooseUser(null), [chooseUser]);
 
-  const resetDemoData = useCallback(async () => {
-    await sessionService.resetDemoData();
+  const resetData = useCallback(async () => {
+    await sessionService.resetData();
     await queryClient.resetQueries();
   }, [queryClient]);
 
@@ -87,24 +87,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ usersQuery, activeUser, preferences, updatePreferences, signIn, switchUser, switchRole, endSession, resetDemoData }),
-    [usersQuery, activeUser, preferences, updatePreferences, signIn, switchUser, switchRole, endSession, resetDemoData],
+    () => ({ usersQuery, activeUser, preferences, updatePreferences, signIn, switchUser, switchRole, endSession, resetData }),
+    [usersQuery, activeUser, preferences, updatePreferences, signIn, switchUser, switchRole, endSession, resetData],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
-/** For the login page and the route guard, where no demo user may be chosen yet. */
-export function useDemoSession(): DemoSession {
+/** For the login page and the route guard, where no user may be chosen yet. */
+export function useOptionalSession(): Session {
   const session = useContext(SessionContext);
-  if (!session) throw new Error('useDemoSession must be used inside SessionProvider.');
+  if (!session) throw new Error('useOptionalSession must be used inside SessionProvider.');
   return session;
 }
 
-/** For pages behind the route guard, where there is always a demo user. */
+/** For pages behind the route guard, where there is always a user. */
 export function useSession() {
-  const { activeUser, ...session } = useDemoSession();
+  const { activeUser, ...session } = useOptionalSession();
   if (!activeUser) throw new Error('useSession must be used behind the route guard.');
-  const permissions = useMemo(() => permissionsForRoles(activeUser.roles), [activeUser.roles]);
+  const permissions = useMemo(() => permissionsFor(activeUser), [activeUser]);
   return {
     ...session,
     activeUser,

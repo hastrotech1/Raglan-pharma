@@ -37,9 +37,11 @@ function Queue() {
                     key={order.id}
                     order={order}
                     action={
-                      <Button size="lg" className="w-full sm:w-auto" onClick={() => select(order.id)}>
-                        Check
-                      </Button>
+                      order.allowedActions.includes('check') && (
+                        <Button size="lg" className="w-full sm:w-auto" onClick={() => select(order.id)}>
+                          Check
+                        </Button>
+                      )
                     }
                   >
                     <p>

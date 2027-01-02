@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { useSession } from '@/src/app/providers/SessionContext';
+import { useUnsavedChanges } from '@/src/app/providers/UnsavedChanges';
 import { Notice } from '@/src/components/feedback/Notice';
 import { useToast } from '@/src/components/feedback/Toasts';
 import { FormField } from '@/src/components/forms/FormField';
@@ -18,9 +19,9 @@ import { addressFields, deliveryFrom, draftSchema, initialValues, submitSchema, 
 import { cn, formatMoney, plural } from '@/src/lib/utils';
 import { orderService } from '@/src/services';
 import { errorMessage } from '@/src/services/errors';
-import type { Client, OrderSummaryView, Product } from '@/src/types/domain';
+import type { Client, OrderSummaryView, Product, ProductView } from '@/src/types/domain';
 
-type Intent = 'draft' | 'submit';
+type Intent = 'draft' | 'submit' | 'amend';
 const compact = (value: string) => value.toLowerCase().replace(/\s+/g, '');
 
 export function OrderForm({
@@ -29,14 +30,17 @@ export function OrderForm({
   products,
   initialClientId,
   onBehalf,
+  amending = false,
   onDone,
   onDraftKept,
 }: {
   order?: OrderSummaryView;
   clients: Client[];
-  products: Product[];
+  products: ProductView[];
   initialClientId: string | null;
   onBehalf: boolean;
+  /** Changing an order that is already submitted. Its client stays the same. */
+  amending?: boolean;
   onDone: (orderId: string) => void;
   /** The order was saved, but submitting it failed. */
   onDraftKept: (orderId: string) => void;
@@ -60,7 +64,16 @@ export function OrderForm({
     }),
   });
   const { register, control, setValue, formState } = form;
-  const { errors } = formState;
+  const { errors, isDirty } = formState;
+  const { setDirty } = useUnsavedChanges();
+  useEffect(() => {
+    setDirty(isDirty);
+  }, [isDirty, setDirty]);
+  useEffect(() => () => setDirty(false), [setDirty]);
+
+  /** What this order can take: the free stock, and whatever it has already claimed. */
+  const availableFor = (product: ProductView) =>
+    product.available + (amending && order?.holdState !== 'AWAITING_STOCK' ? (order?.lines.find((l) => l.productId === product.id)?.quantity ?? 0) : 0);
   const lines = useFieldArray({ control, name: 'lines' });
   const values = useWatch({ control }) as OrderFormValues;
 
@@ -88,6 +101,7 @@ export function OrderForm({
         notes: input.notes.trim(),
         lines: input.lines,
       };
+      if (intent === 'amend' && order) return orderService.amendOrder(activeUser.id, order.id, { ...shared, expectedVersion: version.current });
       const draft = order
         ? await orderService.updateDraft(activeUser.id, order.id, { ...shared, expectedVersion: version.current, clientId: input.clientId || null })
         : await orderService.createOrder(activeUser.id, {
@@ -112,6 +126,7 @@ export function OrderForm({
       return intent === 'submit' ? orderService.submitOrder(activeUser.id, draft.id, draft.version) : draft;
     },
     onSuccess: (saved, { intent }) => {
+      setDirty(false);
       pushToast(
         intent === 'submit'
           ? {
@@ -119,7 +134,7 @@ export function OrderForm({
               title: `${saved.reference} submitted`,
               description: `Now ${statusLabel(saved.status)}: ${statusDetailLabel(saved.statusDetail).toLowerCase()}.`,
             }
-          : { tone: 'success', title: 'Draft saved' },
+          : { tone: 'success', title: intent === 'amend' ? `${saved.reference} changed` : 'Draft saved' },
       );
       onDone(saved.id);
     },
@@ -127,16 +142,19 @@ export function OrderForm({
       const kept = savedId.current !== null && intent === 'submit';
       pushToast({
         tone: 'danger',
-        title: intent === 'submit' ? 'Order not submitted' : 'Draft not saved',
+        title: intent === 'submit' ? 'Order not submitted' : intent === 'amend' ? 'Order not changed' : 'Draft not saved',
         description: `${errorMessage(error)}${kept ? ' Your draft is saved.' : ''}`,
       });
       setReviewing(null);
-      if (kept && savedId.current && !order) onDraftKept(savedId.current);
+      if (kept && savedId.current && !order) {
+        setDirty(false);
+        onDraftKept(savedId.current);
+      }
     },
   });
 
   const reviewOrSubmit = form.handleSubmit(
-    (input) => (preferences.confirmBeforeSubmit ? setReviewing(input) : save.mutate({ input, intent: 'submit' })),
+    (input) => (amending ? save.mutate({ input, intent: 'amend' }) : preferences.confirmBeforeSubmit ? setReviewing(input) : save.mutate({ input, intent: 'submit' })),
     (invalid) => {
       // The form library focuses the first bad input. An empty product list has none to focus.
       if (Object.keys(invalid).every((key) => key === 'lines') && values.lines.length === 0) searchRef.current?.focus();
@@ -256,7 +274,11 @@ export function OrderForm({
                 </div>
               </fieldset>
             )}
-            {values.clientMode === 'EXISTING' ? (
+            {amending ? (
+              <p className="text-sm">
+                <strong>{order?.clientName}</strong>. To change the client, cancel this order and enter a new one.
+              </p>
+            ) : values.clientMode === 'EXISTING' ? (
               <FormField
                 label="Client"
                 required
@@ -266,7 +288,7 @@ export function OrderForm({
                   (client.lifecycleStatus !== 'ACTIVE'
                     ? 'A prospect. Credit Control sees this order first.'
                     : client.accountStatus === 'ON_HOLD'
-                      ? 'Carries an illustrative account flag. Sales Administration sees this order first.'
+                      ? 'Carries an account flag. Sales Administration sees this order first.'
                       : `Active client, account ${client.accountNumber}.`)
                 }
               >
@@ -299,7 +321,6 @@ export function OrderForm({
                 <FormField label="Identifying reference" hint="Which reference to use is undecided (OD-14).">
                   {(control) => <Input {...control} autoComplete="off" {...register('newClientReference')} />}
                 </FormField>
-                <p className="text-xs text-slate-600 sm:col-span-2">Use made-up details. This is a demonstration.</p>
                 {similar.length > 0 && (
                   <Notice tone="warning" title="This may already be a client" className="sm:col-span-2">
                     {similar.map((c) => c.name).join(', ')}. Check before you continue.
@@ -354,6 +375,9 @@ export function OrderForm({
                         <p className="text-xs text-slate-600">
                           {product?.packSize}, {formatMoney(product?.listPrice)}
                         </p>
+                        {product && quantity > availableFor(product) && (
+                          <p className="text-xs font-semibold text-warning">Only {availableFor(product)} in stock. The rest may go on a back order.</p>
+                        )}
                         {error && (
                           <p id={`${field.id}-error`} className="text-xs font-semibold text-danger">
                             {error}
@@ -389,7 +413,7 @@ export function OrderForm({
               </ul>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 sm:px-5">
-              <DecisionNote id="OD-09">Placeholder prices, no tax.</DecisionNote>
+              <DecisionNote id="OD-09">Prices are not final. Tax is not included.</DecisionNote>
               <p className="text-sm">
                 Subtotal <strong className="ml-1 tabular-nums">{formatMoney(subtotal)}</strong>
               </p>
@@ -398,11 +422,13 @@ export function OrderForm({
 
           {/* On phones and tablets the actions stay within reach at the bottom of the screen. */}
           <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t border-slate-200 bg-white px-4 py-2.5 lg:static lg:justify-end lg:border-0 lg:bg-transparent lg:p-0">
-            <Button variant="secondary" size="lg" className="flex-1 lg:flex-none" disabled={save.isPending} onClick={saveDraft}>
-              Save draft
-            </Button>
+            {!amending && (
+              <Button variant="secondary" size="lg" className="flex-1 lg:flex-none" disabled={save.isPending} onClick={saveDraft}>
+                Save draft
+              </Button>
+            )}
             <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={save.isPending}>
-              {save.isPending ? 'Saving…' : preferences.confirmBeforeSubmit ? 'Review order' : 'Submit order'}
+              {save.isPending ? 'Saving…' : amending ? 'Save changes' : preferences.confirmBeforeSubmit ? 'Review order' : 'Submit order'}
             </Button>
           </div>
         </div>

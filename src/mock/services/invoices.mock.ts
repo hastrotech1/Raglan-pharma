@@ -68,7 +68,7 @@ export const invoicesMock: InvoiceService = {
     const currency = state.config['pricing.currency'];
     if (!currency || simulateFailure) {
       const failure = currency
-        ? { status: 500, code: 'INVOICE_FAILED', detail: 'Simulated failure: the invoice was not produced. Nothing was duplicated, so it is safe to try again.' }
+        ? { status: 500, code: 'INVOICE_FAILED', detail: 'The invoice was not produced. Nothing was duplicated, so it is safe to try again.' }
         : { status: 503, code: 'NOT_CONFIGURED', detail: 'No currency is set. Invoicing waits until one is chosen in Administration (OD-09).' };
       state.invoiceAttempts.push({ ...attempt, outcome: 'FAILURE', errorCode: failure.code, errorDetail: failure.detail });
       openTask(state, order, 'INVOICE_EXCEPTION', failure.detail);
@@ -112,7 +112,7 @@ export const invoicesMock: InvoiceService = {
     state.invoices.push(invoice);
     state.invoiceAttempts.push({ ...attempt, outcome: 'SUCCESS' });
     closeTasks(state, order, ['INVOICE_EXCEPTION'], actor);
-    moveOrder(state, order, 'INVOICED', { command: 'GENERATE_INVOICE', actor, note: `Mock invoice ${invoice.invoiceNumber}.` });
+    moveOrder(state, order, 'INVOICED', { command: 'GENERATE_INVOICE', actor, note: `Invoice ${invoice.invoiceNumber}.` });
     saveState(state);
     return invoice;
   },

@@ -29,6 +29,8 @@ export type OrderStatusDetail =
   | 'ON_HOLD'
   | 'AWAITING_CREDIT_DECISION'
   | 'AWAITING_CLIENT_FILE'
+  | 'AWAITING_STOCK'
+  | 'CANCELLED'
   | 'REJECTED_NOTICE_PENDING'
   | 'REJECTED'
   | 'AWAITING_PICK'
@@ -57,6 +59,12 @@ export type PermissionCode =
   | 'order:read:own'
   | 'order:read:all'
   | 'order:read:released'
+  | 'order:amend'
+  | 'order:cancel'
+  | 'client:update'
+  | 'client:assign'
+  | 'product:manage'
+  | 'stock:manage'
   | 'credit:read'
   | 'credit:decide'
   | 'account-review:read'
@@ -88,6 +96,8 @@ export interface UserRecord {
   displayName: string;
   status: UserStatus;
   roles: RoleCode[];
+  /** How this person's permissions differ from their role's. Absent when they do not. */
+  permissionChanges?: { added: PermissionCode[]; removed: PermissionCode[] };
   lastLoginAt: string | null;
   jobTitle?: string;
   department?: string;
@@ -139,14 +149,23 @@ export interface Product {
   name: string;
   unitOfMeasure: string;
   packSize: string;
-  /** Placeholder price for the demonstration (OD-09). */
+  /** Provisional price (OD-09). */
   listPrice: string | null;
   active: boolean;
+  /** Units counted in the warehouse. Goes down at dispatch. */
+  stockOnHand: number;
   updatedAt: string;
 }
 
+/** A product with the units that open orders have already claimed. */
+export interface ProductView extends Product {
+  reserved: number;
+  /** What a new order can still take. Never below zero. */
+  available: number;
+}
+
 export type ClientTypeAtSubmission = 'NEW' | 'EXISTING';
-export type HoldState = 'NONE' | 'AWAITING_ACCOUNT_REVIEW' | 'HELD';
+export type HoldState = 'NONE' | 'AWAITING_ACCOUNT_REVIEW' | 'HELD' | 'AWAITING_STOCK';
 export type OrderSource = 'DIRECT' | 'MANUAL_FALLBACK';
 
 export interface DeliveryDetails {
@@ -180,11 +199,14 @@ export type OrderAllowedAction =
   | 're-pick'
   | 'check'
   | 'dispatch'
-  | 'generate-invoice';
+  | 'generate-invoice'
+  | 'amend'
+  | 'cancel'
+  | 'release-back-order';
 
 export interface Order {
   id: string;
-  reference: string | null; // Placeholder format, OD-20
+  reference: string | null; // Provisional format, OD-20
   clientRequestId: string;
   createdByUserId: string;
   salesmanId: string;
@@ -199,6 +221,10 @@ export interface Order {
   deliveryInstructions: string;
   notes: string;
   lines: OrderItem[];
+  /** The order whose shortage this one covers. */
+  backOrderOfId?: string;
+  /** The BRD fixes nine statuses, so a cancelled order closes as REJECTED and carries this. */
+  cancelled?: { at: string; byName: string; reason: string };
   capturedAt: string;
   submittedAt: string | null;
   releasedAt: string | null;
@@ -264,11 +290,16 @@ export interface WorkflowTask {
 export type ReasonCodeCategory =
   | 'CREDIT_DECISION'
   | 'ACCOUNT_REVIEW'
-  | 'CHECK_DISCREPANCY';
+  | 'CHECK_DISCREPANCY'
+  | 'ORDER_CANCELLATION';
+
+/** The decision a reason belongs to, where its category has more than one. */
+export type ReasonOutcome = 'APPROVED' | 'REJECTED' | 'RELEASE' | 'HOLD';
 
 export interface ReasonCode {
   id: string;
   category: ReasonCodeCategory;
+  outcome?: ReasonOutcome;
   code: string;
   label: string;
   active: boolean;
@@ -328,12 +359,23 @@ export interface ClientFileData {
   verifiedChecklistConfirmed: boolean;
 }
 
+export interface ClientDocument {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  uploadedByName: string;
+  uploadedAt: string;
+}
+
 export interface ClientFile {
   id: string;
   clientId: string;
   status: 'IN_PROGRESS' | 'COMPLETE';
   prepopulatedFromOrderId: string;
   data: ClientFileData;
+  /** Details only. The contents are kept apart from the other records. */
+  documents: ClientDocument[];
   completedByUserId: string | null;
   completedByName: string | null;
   completedAt: string | null;
@@ -465,7 +507,10 @@ export interface AppNotification {
     | 'CHECK_REQUIRED'
     | 'REPICK_REQUIRED'
     | 'DISPATCH_READY'
-    | 'ORDER_DISPATCHED';
+    | 'ORDER_DISPATCHED'
+    | 'ORDER_CHANGED'
+    | 'ORDER_CANCELLED'
+    | 'BACK_ORDER';
   title: string;
   message: string;
   createdAt: string;
@@ -475,7 +520,7 @@ export interface AppNotification {
 export interface AuditLogEntry {
   id: number;
   eventId: string;
-  entityType: 'ORDER' | 'CLIENT' | 'USER' | 'CONFIG';
+  entityType: 'ORDER' | 'CLIENT' | 'USER' | 'CONFIG' | 'PRODUCT' | 'REFERENCE';
   entityId: string;
   eventType: string;
   actorId: string;

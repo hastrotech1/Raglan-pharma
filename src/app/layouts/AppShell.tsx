@@ -2,8 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { m } from 'motion/react';
 import { ErrorBoundary } from '@/src/components/feedback/ErrorBoundary';
-import { DemoBar } from '@/src/components/navigation/DemoBar';
-import { ScenarioBar } from '@/src/components/navigation/ScenarioBar';
+import { GuideBar } from '@/src/components/navigation/GuideBar';
 import { DesktopSidebar, MobileSidebar } from '@/src/components/navigation/Sidebar';
 import { TopBar } from '@/src/components/navigation/TopBar';
 import { PageSkeleton } from '@/src/components/ui/Skeleton';
@@ -34,9 +33,8 @@ export function AppShell() {
       <DesktopSidebar />
       <MobileSidebar open={mobileNavOpen} onOpenChange={setMobileNavOpen} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <DemoBar />
         <TopBar onOpenNavigation={() => setMobileNavOpen(true)} />
-        <ScenarioBar />
+        <GuideBar />
         <main id="main-content" ref={mainRef} tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <ErrorBoundary key={pathname}>
             <Suspense fallback={<PageSkeleton />}>

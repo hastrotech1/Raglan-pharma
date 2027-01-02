@@ -30,14 +30,14 @@ function Application({ order, onDone }: { order: OrderSummaryView; onDone: () =>
     run: (input: CreditDecisionInput) => creditService.submitCreditDecision(activeUser.id, order.id, input),
     success: (updated, { decision }) =>
       decision === 'APPROVED'
-        ? { title: `${updated.reference} approved (simulated)`, description: 'Sales Ledger now has a client file to complete.' }
-        : { title: `${updated.reference} rejected (simulated)`, description: 'The salesman and Sales Administration are notified in the app.' },
+        ? { title: `${updated.reference} approved`, description: 'Sales Ledger now has a client file to complete.' }
+        : { title: `${updated.reference} rejected`, description: 'The salesman and Sales Administration are notified in the app.' },
     onSuccess: onDone,
   });
 
   return (
     <div className="space-y-5">
-      <Notice>This is a simulated decision by a person. Nothing is scored, and no credit criteria are shown because Raglan has not supplied any.</Notice>
+      <Notice>A person makes this decision. Nothing is scored, and no credit criteria are shown because Raglan has not supplied any.</Notice>
       <QueryView query={client} skeletonClassName="h-40">
         {(applicant) => (
           <Facts
@@ -63,16 +63,17 @@ function Application({ order, onDone }: { order: OrderSummaryView; onDone: () =>
         columns={[
           { header: 'First order', rowHeader: true, cell: (l) => l.productNameSnapshot },
           { header: 'Quantity', align: 'right', cell: (l) => l.quantity },
-          { header: 'Net (placeholder)', align: 'right', cell: (l) => formatMoney(Number(l.unitPriceSnapshot ?? 0) * l.quantity) },
+          { header: 'Net', align: 'right', cell: (l) => formatMoney(Number(l.unitPriceSnapshot ?? 0) * l.quantity) },
         ]}
       />
       <ReasonedDecisionForm
+        category="CREDIT_DECISION"
         busy={decide.isPending}
         onSubmit={(input) => decide.mutate(input)}
         note={<DecisionNote id="OD-13" />}
         options={[
-          { value: 'APPROVED', label: 'Approve', effect: 'The order waits until Sales Ledger completes the client file.', reasonCodes: ['CR-01'], submitLabel: 'Record approval', tone: 'primary' },
-          { value: 'REJECTED', label: 'Reject', effect: 'The order stops at Rejected. This cannot be undone.', reasonCodes: ['CR-02', 'CR-03'], submitLabel: 'Record rejection', tone: 'destructive' },
+          { value: 'APPROVED', label: 'Approve', effect: 'The order waits until Sales Ledger completes the client file.', submitLabel: 'Record approval', tone: 'primary' },
+          { value: 'REJECTED', label: 'Reject', effect: 'The order stops at Rejected. This cannot be undone.', submitLabel: 'Record rejection', tone: 'destructive' },
         ]}
       />
     </div>
@@ -93,7 +94,7 @@ function Queue() {
           ) : (
             <ul className="divide-y divide-slate-200">
               {orders.map((order) => (
-                <QueueRow key={order.id} order={order} action={<Button onClick={() => select(order.id)}>Open application</Button>}>
+                <QueueRow key={order.id} order={order} action={order.allowedActions.includes('credit-decision') && <Button onClick={() => select(order.id)}>Open application</Button>}>
                   <p>
                     First order: {plural(order.lines.length, 'product')}, delivery to {order.delivery.city || order.delivery.postcode}
                   </p>
@@ -121,7 +122,7 @@ function History() {
   const { activeUser } = useSession();
   const history = useQuery({ queryKey: ['credit-history', activeUser.id], queryFn: () => creditService.getCreditHistory(activeUser.id) });
   return (
-    <Section title="Decision history" description="Simulated decisions, newest first" flush>
+    <Section title="Decision history" description="Newest first" flush>
       <QueryView query={history}>
         {(items) =>
           items.length === 0 ? (

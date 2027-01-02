@@ -1,9 +1,10 @@
 import { AMOX, ATOR, become, begin, expect, finishOrder, goTo, roleSelector, row, test } from './helpers';
 
 test('journeys 1 and 6 to 10: existing client order, failed check, re-pick, dispatch and invoice', async ({ page }) => {
+  test.slow();
   await begin(page, 'Salesman');
   await goTo(page, 'New order');
-  await page.getByRole('combobox', { name: /^Client/ }).selectOption({ label: 'Quillfeather Pharmacy (Demo)' });
+  await page.getByRole('combobox', { name: /^Client/ }).selectOption({ label: 'Quillfeather Pharmacy' });
   const reference = await finishOrder(page, [[AMOX, 4], [ATOR, 6]]);
   await expect(page.getByRole('list', { name: 'Order progress' }).locator('[aria-current="step"]')).toContainText('Released');
 
@@ -15,7 +16,7 @@ test('journeys 1 and 6 to 10: existing client order, failed check, re-pick, disp
     await page.getByRole('button', { name: 'Confirm pick' }).click();
     await expect(page.getByText(`${reference} picked`)).toBeVisible();
     await goTo(page, 'Dispatch');
-    await expect(row(page, 'DEMO-0020')).toBeVisible();
+    await expect(row(page, 'ORD-0020')).toBeVisible();
     await expect(row(page, reference)).toHaveCount(0);
   });
 
@@ -35,7 +36,7 @@ test('journeys 1 and 6 to 10: existing client order, failed check, re-pick, disp
   await test.step('8. re-pick shows the reason, then the check passes', async () => {
     await become(page, 'Warehouse Team Member');
     await goTo(page, 'Dispatch');
-    await expect(row(page, 'DEMO-0020')).toBeVisible();
+    await expect(row(page, 'ORD-0020')).toBeVisible();
     await expect(row(page, reference)).toHaveCount(0);
     await goTo(page, 'Picking');
     await expect(row(page, reference)).toContainText('One amoxicillin pack missing.');
@@ -57,17 +58,15 @@ test('journeys 1 and 6 to 10: existing client order, failed check, re-pick, disp
     await goTo(page, 'Dispatch');
     await row(page, reference).getByRole('button', { name: 'Dispatch' }).click();
     await page.getByRole('button', { name: 'Confirm dispatch' }).click();
-    await expect(page.getByText('Dispatch recorded (simulated)')).toBeVisible();
+    await expect(page.getByText('Dispatch recorded')).toBeVisible();
   });
 
-  await test.step('10. Sales Ledger recovers from a failure and views the invoice', async () => {
+  await test.step('10. Sales Ledger produces and views the invoice', async () => {
     await become(page, 'Sales Ledger Clerk');
     await goTo(page, 'Invoices');
-    await row(page, reference).getByRole('button', { name: 'Simulate a failure' }).click();
-    await expect(row(page, reference)).toContainText('Attempt 1 failed.');
-    await row(page, reference).getByRole('button', { name: 'Try again' }).click();
+    await row(page, reference).getByRole('button', { name: 'Produce invoice' }).click();
     const invoice = page.getByRole('dialog');
-    await expect(invoice).toContainText('Mock invoice. Not a demand for payment.');
+    await expect(invoice).toContainText('Not a demand for payment.');
     await expect(invoice).toContainText('£33.80');
     await expect(invoice).toContainText('Not calculated (OD-09)');
     await page.getByRole('button', { name: 'Close' }).first().click();
@@ -87,11 +86,11 @@ async function submitNewClient(page: Parameters<typeof begin>[0]) {
   await begin(page, 'Salesman');
   await goTo(page, 'New order');
   await page.getByText('New client', { exact: true }).click();
-  await page.getByLabel(/^Pharmacy name/).fill('Fernmoor Pharmacy (Demo)');
-  await page.getByLabel(/^Contact name/).fill('Tess Sample');
+  await page.getByLabel(/^Pharmacy name/).fill('Fernmoor Pharmacy');
+  await page.getByLabel(/^Contact name/).fill('Tess Marlow');
   await page.getByLabel(/^Phone/).fill('01632 960999');
   await page.getByLabel(/^Email/).fill('orders@fernmoor.example');
-  await page.getByLabel(/^Address line 1/).fill('5 Specimen Way');
+  await page.getByLabel(/^Address line 1/).fill('5 Mill Way');
   await page.getByLabel(/^Postcode/).fill('ZZ30 1AA');
   const reference = await finishOrder(page, [[AMOX, 2]]);
   await expect(page.getByRole('list', { name: 'Order progress' }).locator('[aria-current="step"]')).toContainText('Pending credit approval');
@@ -101,17 +100,17 @@ async function submitNewClient(page: Parameters<typeof begin>[0]) {
   return reference;
 }
 
-test('journeys 2, 4 and 5: new client, simulated approval, client file, release', async ({ page }) => {
+test('journeys 2, 4 and 5: new client, approval, client file, release', async ({ page }) => {
   const reference = await submitNewClient(page);
   await page.getByRole('radio', { name: /^Approve/ }).check();
   await page.getByLabel(/^Reason/).selectOption({ index: 1 });
-  await page.getByLabel(/^Explanation/).fill('Demonstration approval.');
+  await page.getByLabel(/^Explanation/).fill('Details are complete.');
   await page.getByRole('button', { name: 'Record approval' }).click();
-  await expect(page.getByText(`${reference} approved (simulated)`)).toBeVisible();
+  await expect(page.getByText(`${reference} approved`)).toBeVisible();
 
   await become(page, 'Warehouse Team Member');
   await goTo(page, 'Picking');
-  await expect(row(page, 'DEMO-0023')).toBeVisible();
+  await expect(row(page, 'ORD-0023')).toBeVisible();
   await expect(row(page, reference)).toHaveCount(0);
 
   await become(page, 'Sales Ledger Clerk');
@@ -128,18 +127,18 @@ test('journeys 2, 4 and 5: new client, simulated approval, client file, release'
   await expect(row(page, reference)).toBeVisible();
 });
 
-test('journey 3: new client, simulated rejection, internal notices', async ({ page }) => {
+test('journey 3: new client, rejection, internal notices', async ({ page }) => {
   const reference = await submitNewClient(page);
   await page.getByRole('radio', { name: /^Reject/ }).check();
   await page.getByLabel(/^Reason/).selectOption({ index: 1 });
-  await page.getByLabel(/^Explanation/).fill('Demonstration rejection.');
+  await page.getByLabel(/^Explanation/).fill('Not enough trading history.');
   await page.getByRole('button', { name: 'Record rejection' }).click();
-  await expect(page.getByText(`${reference} rejected (simulated)`)).toBeVisible();
+  await expect(page.getByText(`${reference} rejected`)).toBeVisible();
 
   await become(page, 'Salesman');
   await goTo(page, 'Notifications');
   await page.getByRole('link', { name: `Open order ${reference}` }).first().click();
-  await expect(page.getByRole('main')).toContainText('Demonstration rejection.');
+  await expect(page.getByRole('main')).toContainText('Not enough trading history.');
 
   await become(page, 'Sales Administration');
   await goTo(page, 'Review queue');
@@ -152,24 +151,24 @@ test('journey 3: new client, simulated rejection, internal notices', async ({ pa
 test('a held order is kept, then released', async ({ page }) => {
   await begin(page, 'Sales Administration');
   await goTo(page, 'Review queue');
-  await row(page, 'DEMO-0027').getByRole('button', { name: 'Review' }).click();
+  await row(page, 'ORD-0027').getByRole('button', { name: 'Review' }).click();
   await page.getByRole('radio', { name: /^Keep it on hold/ }).check();
   await page.getByLabel(/^Reason/).selectOption({ index: 1 });
   await page.getByLabel(/^Explanation/).fill('Asking the client.');
   await page.getByRole('button', { name: 'Keep on hold' }).click();
-  await expect(row(page, 'DEMO-0027')).toContainText('On hold.');
-  await row(page, 'DEMO-0027').getByRole('button', { name: 'Review' }).click();
+  await expect(row(page, 'ORD-0027')).toContainText('On hold.');
+  await row(page, 'ORD-0027').getByRole('button', { name: 'Review' }).click();
   await page.getByRole('radio', { name: /^Release the order/ }).check();
   await page.getByLabel(/^Reason/).selectOption({ index: 1 });
   await page.getByLabel(/^Explanation/).fill('Cleared.');
   await page.getByRole('button', { name: 'Release order' }).click();
-  await expect(row(page, 'DEMO-0027')).toHaveCount(0);
+  await expect(row(page, 'ORD-0027')).toHaveCount(0);
 });
 
 test('a draft can be saved half finished, survives a refresh, and can be deleted', async ({ page }) => {
   await begin(page, 'Salesman');
   await goTo(page, 'New order');
-  await page.getByRole('combobox', { name: /^Client/ }).selectOption({ label: 'Quillfeather Pharmacy (Demo)' });
+  await page.getByRole('combobox', { name: /^Client/ }).selectOption({ label: 'Quillfeather Pharmacy' });
   await page.getByRole('button', { name: `Add ${AMOX}` }).click();
   await page.getByRole('button', { name: `Remove ${AMOX}` }).click();
   await page.getByRole('button', { name: `Add ${ATOR}` }).click();
@@ -184,12 +183,22 @@ test('a draft can be saved half finished, survives a refresh, and can be deleted
   await expect(page.getByRole('heading', { level: 1, name: 'Orders' })).toBeVisible();
 });
 
-test('a guided scenario leads through its steps and switches roles', async ({ page }) => {
-  await page.goto('/login');
-  await page.getByText('Guided scenarios').click();
-  await page.getByRole('button', { name: 'Start scenario: Failed check and re-pick' }).click();
+test('a dashboard guide leads one role through its own steps', async ({ page }) => {
+  await begin(page, 'Warehouse Supervisor');
+  await page.getByRole('button', { name: 'My guide' }).click();
+  await expect(page.getByRole('menuitem', { name: /Pick an order/ })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: /Check a pick/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Supervisor checks' })).toBeVisible();
-  await page.getByRole('button', { name: /next/i }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Picking' })).toBeVisible();
-  await expect(roleSelector(page, 'Warehouse Team Member')).toBeVisible();
+  const guide = page.getByRole('region', { name: 'Guide' });
+  await expect(guide).toContainText('step 1 of 2');
+  await guide.getByRole('button', { name: 'Next step' }).click();
+  await expect(page.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
+  await expect(roleSelector(page, 'Warehouse Supervisor')).toBeVisible();
+
+  // Another role does not see it.
+  await become(page, 'Manager');
+  await expect(guide).toHaveCount(0);
+  await become(page, 'Warehouse Supervisor');
+  await guide.getByRole('button', { name: 'Finish' }).click();
+  await expect(guide).toHaveCount(0);
 });

@@ -58,6 +58,7 @@ export const reportsMock: ReportService = {
       invoicedCount: byStatus.INVOICED,
       openTasksCount: openTasks.length,
       openTasksByType: [...byType].map(([type, total]) => ({ type, count: total })).sort((a, b) => b.count - a.count),
+      cancelledCount: orders.filter((o) => o.cancelled).length,
       heldOrdersCount: orders.filter((o) => o.holdState === 'HELD').length,
       failedChecksTotal: state.checks.filter((c) => c.result === 'FAIL').length,
       checksTotal: state.checks.length,

@@ -22,7 +22,7 @@ export default function ManagerDashboard() {
       {(summary) => (
         <div className="space-y-6">
           <StatStrip
-            label="Operation at a glance, mock data"
+            label="Operation at a glance"
             stats={[
               { label: 'Total orders', value: summary.totalOrders, to: '/orders' },
               { label: 'Pending', value: summary.byStatus.SUBMITTED + summary.pendingCredit, hint: `${summary.heldOrdersCount} on hold` },
@@ -33,7 +33,7 @@ export default function ManagerDashboard() {
             ]}
           />
           <div className="grid gap-6 lg:grid-cols-5">
-            <Section title="Where work is waiting" description="Open tasks by type. The longest bar is the bottleneck. Mock data." className="lg:col-span-2">
+            <Section title="Where work is waiting" description="Open tasks by type. The longest bar is the bottleneck." className="lg:col-span-2">
               <HorizontalBarChart
                 emptyMessage="No open tasks."
                 data={summary.openTasksByType.map(({ type, count }) => ({ label: TASK_LABELS[type], value: count, color: '#D97706' }))}
@@ -42,7 +42,6 @@ export default function ManagerDashboard() {
             </Section>
             <Section
               title="Orders by status"
-              description="Mock data"
               className="lg:col-span-3"
               action={<ButtonLink to="/reports" variant="ghost" size="sm">Reports</ButtonLink>}
             >
@@ -57,7 +56,7 @@ export default function ManagerDashboard() {
               />
             </Section>
           </div>
-          <Section title="Order volume by day" description="Mock data">
+          <Section title="Order volume by day">
             <TrendAreaChart ariaLabel="Orders submitted and dispatched by day" primaryLabel="Submitted" secondaryLabel="Dispatched" data={summary.dailyVolume} />
           </Section>
           <Section title="Warehouse escalations">

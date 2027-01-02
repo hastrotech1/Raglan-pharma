@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSession } from '@/src/app/providers/SessionContext';
 import { HorizontalBarChart, TrendAreaChart } from '@/src/components/charts/MetricsCharts';
@@ -6,12 +7,34 @@ import { PageHeader } from '@/src/components/layout/PageHeader';
 import { Section } from '@/src/components/layout/Section';
 import { DecisionNote } from '@/src/components/shared/DecisionNote';
 import { StatStrip } from '@/src/components/shared/StatStrip';
-import { StatusBadge } from '@/src/components/shared/StatusBadge';
+import { StatusBadge, statusLabel } from '@/src/components/shared/StatusBadge';
+import { Button } from '@/src/components/ui/Button';
 import { DataTable } from '@/src/components/tables/DataTable';
 import { TASK_LABELS } from '@/src/features/reports/labels';
-import { formatDuration } from '@/src/lib/utils';
+import { saveCsv } from '@/src/lib/csv';
+import { formatDuration, plural } from '@/src/lib/utils';
 import { reportService } from '@/src/services';
+import type { ReportSummary } from '@/src/services/contracts';
 import { ORDER_STATUSES } from '@/src/types/domain';
+
+function reportRows(summary: ReportSummary): Array<Array<string | number>> {
+  return [
+    ['Section', 'Measure', 'Value'],
+    ['Summary', 'Total orders', summary.totalOrders],
+    ['Summary', 'Submission to release, average minutes', summary.avgSubmitToReleaseMinutes ?? 'No data'],
+    ['Summary', 'Release to dispatch, average minutes', summary.avgReleaseToDispatchMinutes ?? 'No data'],
+    ['Summary', 'Checks', summary.checksTotal],
+    ['Summary', 'Failed checks', summary.failedChecksTotal],
+    ...ORDER_STATUSES.map((status) => ['Orders by status', statusLabel(status), summary.byStatus[status]]),
+    ['Orders by status', 'Cancelled, counted in Rejected', summary.cancelledCount],
+    ...summary.openTasksByType.map(({ type, count }) => ['Open tasks', TASK_LABELS[type], count]),
+    ...summary.checkFailureReasons.map(({ label, count }) => ['Failed checks by reason', label, count]),
+    ...summary.dailyVolume.flatMap((day) => [
+      ['Submitted by day', day.label, day.value],
+      ['Dispatched by day', day.label, day.secondaryValue],
+    ]),
+  ];
+}
 
 export default function ReportsPage() {
   const { activeUser } = useSession();
@@ -22,13 +45,21 @@ export default function ReportsPage() {
       <PageHeader
         breadcrumbs={[{ label: 'Reports' }]}
         title="Reports"
-        description="Calculated from the mock orders in this browser. Illustrative only."
+        description="Calculated from the orders in the system."
+        actions={
+          report.data && (
+            <Button variant="secondary" size="lg" onClick={() => report.data && saveCsv('raglan-report.csv', reportRows(report.data))}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Export
+            </Button>
+          )
+        }
       />
       <QueryView query={report} skeletonClassName="h-96">
         {(summary) => (
           <>
             <StatStrip
-              label="Report summary, mock data"
+              label="Report summary"
               stats={[
                 { label: 'Total orders', value: summary.totalOrders },
                 { label: 'Submission to release', value: formatDuration(summary.avgSubmitToReleaseMinutes), hint: 'Average, when a person released it' },
@@ -53,6 +84,7 @@ export default function ReportsPage() {
                     { header: 'Share', align: 'right', cell: (status) => `${Math.round((summary.byStatus[status] / Math.max(1, summary.totalOrders)) * 100)}%` },
                   ]}
                 />
+                {summary.cancelledCount > 0 && <p className="border-t border-slate-200 px-4 py-3 text-xs text-slate-600">Rejected includes {plural(summary.cancelledCount, 'cancelled order')}.</p>}
               </Section>
               <div className="space-y-6">
                 <Section title="Open tasks by type">

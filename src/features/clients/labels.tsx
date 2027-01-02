@@ -12,7 +12,7 @@ export function ClientBadge({ client }: { client: Client }) {
   return (
     <span className="inline-flex flex-col items-start gap-0.5">
       <span className={cn('inline-flex rounded border px-2 py-0.5 text-xs font-semibold', classes)}>{label}</span>
-      {client.accountStatus === 'ON_HOLD' && <span className="text-xs text-warning">Illustrative account flag</span>}
+      {client.accountStatus === 'ON_HOLD' && <span className="text-xs text-warning">Account flag</span>}
     </span>
   );
 }

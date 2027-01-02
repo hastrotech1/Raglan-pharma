@@ -13,6 +13,7 @@ import {
   requirePermission,
   requireStatus,
   requireText,
+  salesmanFor,
   toView,
 } from '@/src/mock/services/rules';
 import type { MockDatabaseState } from '@/src/mock/types/database';
@@ -57,7 +58,8 @@ export const warehouseMock: WarehouseService = {
       .sort((a, b) => Number(b.isRepick) - Number(a.isRepick) || (a.order.releasedAt ?? '').localeCompare(b.order.releasedAt ?? ''));
   },
 
-  async confirmPick(actorId, orderId, lines) {
+  /** A shortage can go on a back order, so the rest is sent now. Proposed: see OD-12. */
+  async confirmPick(actorId, orderId, lines, backOrderShortage = false) {
     await request();
     const state = loadState();
     const actor = getActor(state, actorId);
@@ -71,6 +73,13 @@ export const warehouseMock: WarehouseService = {
       }
     }
 
+    const short = matched.filter(({ item, value }) => value < item.quantity);
+    const splitting = backOrderShortage && short.length > 0;
+    if (splitting && matched.every(({ value }) => value === 0)) {
+      throw problem(422, 'VALIDATION_FAILED', 'Nothing to send', 'Nothing was picked, so there is no part to send. Leave the order in the queue, or ask for it to be cancelled.');
+    }
+    const shortages = short.map(({ item, value }) => ({ ...item, quantity: item.quantity - value }));
+
     const attempt = order.pickAttempt + 1;
     const pick: WarehousePick = {
       id: nextId(state, 'pk'),
@@ -79,11 +88,11 @@ export const warehouseMock: WarehouseService = {
       pickedByUserId: actor.id,
       pickedByName: actor.displayName,
       pickedAt: tick(state),
-      lines: matched.map(({ item, value }) => ({
+      lines: matched.filter(({ value }) => !splitting || value > 0).map(({ item, value }) => ({
         orderItemId: item.id,
         productCode: item.productCodeSnapshot,
         productName: item.productNameSnapshot,
-        orderedQty: item.quantity,
+        orderedQty: splitting ? value : item.quantity,
         quantityPicked: value,
         batchNo: null,
         expiryDate: null,
@@ -91,12 +100,42 @@ export const warehouseMock: WarehouseService = {
     };
     state.picks.push(pick);
     order.pickAttempt = attempt;
+    let backOrder: Order | null = null;
+    if (splitting) {
+      // This order keeps only what was picked, so the check, dispatch and invoice all agree with it.
+      order.lines = matched.filter(({ value }) => value > 0).map(({ item, value }, index) => ({ ...item, lineNo: index + 1, quantity: value }));
+      backOrder = {
+        ...order,
+        id: nextId(state, 'ord'),
+        reference: nextReference(state, 'order'),
+        clientRequestId: `back-order-${order.id}-${attempt}`,
+        backOrderOfId: order.id,
+        status: 'SUBMITTED',
+        holdState: 'AWAITING_STOCK',
+        holdReason: `Back order for what ${order.reference} was short of.`,
+        lines: shortages.map((item, index) => ({ ...item, id: nextId(state, 'oi'), lineNo: index + 1 })),
+        capturedAt: state.clock,
+        submittedAt: state.clock,
+        releasedAt: null,
+        pickAttempt: 0,
+        failedCheckCount: 0,
+        version: 0,
+        createdAt: state.clock,
+        updatedAt: state.clock,
+      };
+      state.orders.unshift(backOrder);
+      moveOrder(state, backOrder, 'SUBMITTED', { command: 'CREATE_BACK_ORDER', actor, from: null, note: `Short on ${order.reference}. Waiting for stock.` });
+      const missing = shortages.map((l) => `${l.productNameSnapshot} (${l.quantity})`).join(', ');
+      for (const to of [{ userId: salesmanFor(state, order) }, { role: 'SALES_ADMIN' as const }]) {
+        notify(state, backOrder, to, 'BACK_ORDER', `Back order: ${backOrder.reference}`, `${order.reference} was short of ${missing}. The rest is being sent.`);
+      }
+    }
     closeTasks(state, order, ['PICK', 'REPICK'], actor);
-    moveOrder(state, order, 'PICKED', { command: attempt > 1 ? 'CONFIRM_REPICK' : 'CONFIRM_PICK', actor, note: `Pick attempt ${attempt} confirmed.` });
+    moveOrder(state, order, 'PICKED', { command: attempt > 1 ? 'CONFIRM_REPICK' : 'CONFIRM_PICK', actor, note: `Pick attempt ${attempt} confirmed.${backOrder ? ` Shortage moved to ${backOrder.reference}.` : ''}` });
     openTask(state, order, 'CHECK', `Check pick ${attempt} by ${actor.displayName}`);
     notify(state, order, { role: 'WAREHOUSE_SUPERVISOR' }, 'CHECK_REQUIRED', `Check needed: ${order.reference}`, `${actor.displayName} confirmed pick attempt ${attempt}.`);
     saveState(state);
-    return pick;
+    return { pick, backOrderReference: backOrder?.reference ?? null };
   },
 
   async getCheckQueue(actorId) {
@@ -227,10 +266,14 @@ export const warehouseMock: WarehouseService = {
       dispatchedAt: tick(state),
     };
     state.dispatches.push(dispatch);
+    for (const line of order.lines) {
+      const product = state.products.find((p) => p.id === line.productId);
+      if (product) product.stockOnHand = Math.max(0, product.stockOnHand - line.quantity);
+    }
     closeTasks(state, order, ['DISPATCH'], actor);
-    moveOrder(state, order, 'DISPATCHED', { command: 'DISPATCH_ORDER', actor, note: `Simulated dispatch ${dispatch.dispatchReference}.` });
-    notify(state, order, { role: 'SALES_LEDGER' }, 'ORDER_DISPATCHED', `Ready to invoice: ${order.reference}`, `Simulated dispatch ${dispatch.dispatchReference} is recorded.`);
-    notify(state, order, { userId: order.salesmanId }, 'ORDER_DISPATCHED', `Dispatched: ${order.reference}`, `Simulated dispatch ${dispatch.dispatchReference} is recorded.`);
+    moveOrder(state, order, 'DISPATCHED', { command: 'DISPATCH_ORDER', actor, note: `Dispatch ${dispatch.dispatchReference}.` });
+    notify(state, order, { role: 'SALES_LEDGER' }, 'ORDER_DISPATCHED', `Ready to invoice: ${order.reference}`, `Dispatch ${dispatch.dispatchReference} is recorded.`);
+    notify(state, order, { userId: salesmanFor(state, order) }, 'ORDER_DISPATCHED', `Dispatched: ${order.reference}`, `Dispatch ${dispatch.dispatchReference} is recorded.`);
     saveState(state);
     return dispatch;
   },

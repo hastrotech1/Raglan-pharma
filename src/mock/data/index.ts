@@ -12,13 +12,13 @@ import { seedUsers } from '@/src/mock/data/users';
 import { seedChecks, seedDispatches, seedPickLists, seedPicks } from '@/src/mock/data/warehouse';
 import type { MockDatabaseState } from '@/src/mock/types/database';
 
-export const DEMO_CLOCK_START = '2026-12-14T09:00:00.000Z';
+export const CLOCK_START = '2026-12-14T09:00:00.000Z';
 
-/** A fresh copy of the demonstration dataset. Same input, same output, every time. */
+/** A fresh copy of the built-in dataset. Same input, same output, every time. */
 export function createSeedState(): MockDatabaseState {
   const completed = buildCompletedOrders();
   const state: MockDatabaseState = structuredClone({
-    clock: DEMO_CLOCK_START,
+    clock: CLOCK_START,
     users: seedUsers,
     clients: seedClients,
     products: seedProducts,
@@ -39,6 +39,8 @@ export function createSeedState(): MockDatabaseState {
     auditLogs: [],
     reasonCodes: seedReasonCodes,
     config: seedConfig,
+    credentials: {},
+    passwordResets: [],
     sequences: { order: 29, pickList: 24, dispatch: 20, invoice: 19, account: 10610, audit: 1, record: 1 },
   });
   const { statusHistory, auditLogs } = deriveHistory(state);

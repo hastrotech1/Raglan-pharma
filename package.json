@@ -2,7 +2,7 @@
   "name": "raglan-oms-prototype",
   "private": true,
   "version": "0.2.0",
-  "description": "Frontend-first reference implementation of the Raglan Order Management System. Demonstration only: mock data, no backend.",
+  "description": "Frontend-first reference implementation of the Raglan Order Management System. Built-in data, no backend.",
   "type": "module",
   "engines": {
     "node": ">=22.12"

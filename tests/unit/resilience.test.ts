@@ -1,12 +1,12 @@
 import { loadPage, PageLoadError } from '@/src/app/router/lazyPage';
 import { orderService, sessionService } from '@/src/services';
 
-const DATA_KEY = 'raglan-oms-demo-data-v2';
+const DATA_KEY = 'raglan-oms-data-v3';
 const SALES = 'u-sales-1';
 const input = () => ({
   clientRequestId: `test-${Math.random()}`,
   clientId: 'c-101',
-  delivery: { line1: '18 Demo Street', city: 'Exampleton', postcode: 'ZZ10 1AA', country: 'GB' },
+  delivery: { line1: '18 High Street', city: 'Kettleford', postcode: 'ZZ10 1AA', country: 'GB' },
   deliveryInstructions: '',
   notes: '',
   lines: [{ productId: 'p-1', quantity: 4 }],
@@ -74,7 +74,7 @@ describe('two tabs', () => {
     expect(second.id).not.toBe(first.id);
   });
 
-  it('tells this tab about changes to the demo data only, until it stops listening', () => {
+  it('tells this tab about changes to the data only, until it stops listening', () => {
     const listener = jest.fn();
     const stop = sessionService.onChangedElsewhere(listener);
     window.dispatchEvent(new StorageEvent('storage', { key: 'something-else' }));

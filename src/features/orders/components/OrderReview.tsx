@@ -10,7 +10,7 @@ import type { Client, Product } from '@/src/types/domain';
 
 function whatHappensNext(client: Client | undefined) {
   if (client?.lifecycleStatus !== 'ACTIVE') return 'This is a new client, so Credit Control looks at the order before anything else happens.';
-  if (client.accountStatus === 'ON_HOLD') return 'This client carries an illustrative account flag, so Sales Administration reviews the order first.';
+  if (client.accountStatus === 'ON_HOLD') return 'This client carries an account flag, so Sales Administration reviews the order first.';
   return 'This client has no flag, so the order is released to the warehouse straight away.';
 }
 
@@ -48,7 +48,7 @@ export function OrderReview({
         <h2 ref={headingRef} tabIndex={-1} className="text-lg font-bold outline-none">
           Check the order, then submit it
         </h2>
-        <p className="text-sm text-slate-600">A submitted order cannot be changed here (OD-17).</p>
+        <p className="text-sm text-slate-600">You can change or cancel it until picking starts (OD-17).</p>
       </div>
       <Notice title="What happens next">{whatHappensNext(client)}</Notice>
       <div className="grid gap-6 lg:grid-cols-3">
@@ -79,7 +79,7 @@ export function OrderReview({
             <p className="text-sm">
               Subtotal <strong className="ml-2 tabular-nums">{formatMoney(lines.reduce((sum, l) => sum + l.net, 0))}</strong>
             </p>
-            <DecisionNote id="OD-09">Placeholder prices, no tax.</DecisionNote>
+            <DecisionNote id="OD-09">Prices are not final. Tax is not included.</DecisionNote>
           </div>
         </Section>
       </div>

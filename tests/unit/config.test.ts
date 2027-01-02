@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { DECISION_BY_ID } from '@/src/app/config/decisions';
+import { GUIDES } from '@/src/app/config/guides';
 import { NAV_ITEMS, navForRole, navItemForPath } from '@/src/app/config/navigation';
 import { ROLE_DEFINITIONS } from '@/src/app/config/roles';
 import { addressFields, draftSchema, initialValues, submitSchema } from '@/src/features/orders/orderFormSchema';
 import { checkSchema } from '@/src/features/warehouse/components/CheckForm';
 import { quantitySchema } from '@/src/features/warehouse/quantities';
-import { SCENARIOS } from '@/src/mock/scenarios';
 import { seedClients } from '@/src/mock/data/clients';
 
 const messages = (result: { success: boolean; error?: { issues: Array<{ path: PropertyKey[]; message: string }> } }) =>
@@ -73,10 +73,15 @@ describe('navigation', () => {
     expect(navItemForPath(path)?.roles).toEqual(roles);
   });
 
-  it('keeps guided scenario steps on pages their role can open', () => {
-    for (const step of SCENARIOS.flatMap((s) => s.steps)) {
-      expect({ step: step.path, allowed: navItemForPath(step.path.split('?')[0])?.roles.includes(step.role) }).toEqual({ step: step.path, allowed: true });
+  it('gives every role its own guides, on pages that role can open', () => {
+    for (const { code } of ROLE_DEFINITIONS) {
+      expect(GUIDES[code].length).toBeGreaterThan(0);
+      for (const { path } of GUIDES[code].flatMap((g) => g.steps)) {
+        expect({ code, path, allowed: navItemForPath(path.split('?')[0])?.roles.includes(code) }).toEqual({ code, path, allowed: true });
+      }
     }
+    const ids = Object.values(GUIDES).flatMap((guides) => guides.map((g) => g.id));
+    expect(new Set(ids).size).toBe(ids.length);
     expect(NAV_ITEMS.length).toBeGreaterThan(0);
   });
 });
@@ -87,5 +92,5 @@ it('keeps every open decision from the directive in the register', () => {
 
 it('keeps docs/DECISION_REGISTER.md in step with the register in the app', () => {
   const page = readFileSync('docs/DECISION_REGISTER.md', 'utf8');
-  for (const [id, d] of Object.entries(DECISION_BY_ID)) expect(page).toContain(`| ${id} | **${d.topic}.** ${d.question} | ${d.prototypeDefault} | ${d.owner} |`);
+  for (const [id, d] of Object.entries(DECISION_BY_ID)) expect(page).toContain(`| ${id} | **${d.topic}.** ${d.question} | ${d.currentBehaviour} | ${d.owner} |`);
 });

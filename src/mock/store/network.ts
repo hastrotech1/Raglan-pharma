@@ -4,7 +4,7 @@ import type { ProblemDetailsError } from '@/src/types/domain';
 let outage = false;
 let latencyMs = 160;
 
-/** Demo control: while on, every mock request fails the way an unreachable API would. */
+/** For tests: while on, every mock request fails the way an unreachable API would. */
 export function setSimulatedOutage(on: boolean): void {
   outage = on;
 }
@@ -26,7 +26,7 @@ export function problem(
     status,
     code,
     detail,
-    correlationId: `demo-${code.toLowerCase()}`,
+    correlationId: `corr-${code.toLowerCase()}`,
     ...extra,
   });
 }
@@ -38,8 +38,8 @@ export async function request(): Promise<void> {
     throw problem(
       503,
       'SERVICE_UNAVAILABLE',
-      'Service unavailable (simulated)',
-      'The demo outage switch is on, so this request failed. Turn it off in Demo controls, then try again.',
+      'Service unavailable',
+      'The system did not respond. Wait a moment, then try again.',
     );
   }
 }

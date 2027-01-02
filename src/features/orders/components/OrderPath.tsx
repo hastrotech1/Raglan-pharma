@@ -7,6 +7,7 @@ const AFTER_RELEASE: OrderStatus[] = ['RELEASED', 'PICKED', 'CHECKED', 'DISPATCH
 
 /** Only the statuses this order can pass through. A new client's order has the credit step. */
 function pathFor(order: OrderSummaryView): OrderStatus[] {
+  if (order.cancelled) return ['DRAFT', 'SUBMITTED', 'REJECTED'];
   if (order.status === 'REJECTED') return ['DRAFT', 'SUBMITTED', 'PENDING_CREDIT_APPROVAL', 'REJECTED'];
   const isNew = order.clientTypeAtSubmission === 'NEW' || (!order.submittedAt && order.clientLifecycleStatus === 'PROSPECT');
   return ['DRAFT', 'SUBMITTED', ...(isNew ? (['PENDING_CREDIT_APPROVAL'] as const) : []), ...AFTER_RELEASE];
@@ -43,7 +44,7 @@ export function OrderPath({ order }: { order: OrderSummaryView }) {
               {rejected ? <X className="h-3.5 w-3.5" /> : done ? <Check className="h-3.5 w-3.5" /> : index + 1}
             </span>
             <span className={cn('text-xs', isCurrent ? 'font-bold text-ink' : 'text-slate-600')}>
-              {statusLabel(status)}
+              {rejected && order.cancelled ? 'Cancelled' : statusLabel(status)}
               {done && !isCurrent && <span className="sr-only">, done</span>}
             </span>
           </li>

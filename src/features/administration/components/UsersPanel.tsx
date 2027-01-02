@@ -1,113 +1,135 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ROLE_BY_CODE, ROLE_DEFINITIONS } from '@/src/app/config/roles';
+import { ChevronDown, UserPlus } from 'lucide-react';
+import { ROLE_BY_CODE } from '@/src/app/config/roles';
 import { useSession } from '@/src/app/providers/SessionContext';
-import { QueryView } from '@/src/components/feedback/StateDisplays';
-import { FormField } from '@/src/components/forms/FormField';
+import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
 import { Section } from '@/src/components/layout/Section';
 import { DataTable } from '@/src/components/tables/DataTable';
 import { Button } from '@/src/components/ui/Button';
 import { Dialog, DialogClose, DialogContent } from '@/src/components/ui/Dialog';
-import { Select } from '@/src/components/ui/FormControls';
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/src/components/ui/Menu';
+import { UserDialog } from '@/src/features/administration/components/UserDialog';
+import { UserFilters, useUserFilters } from '@/src/features/administration/components/UserFilters';
 import { useAction } from '@/src/hooks/useAction';
 import { formatDateTime } from '@/src/lib/utils';
 import { adminService } from '@/src/services';
-import type { RoleCode, UserRecord } from '@/src/types/domain';
+import type { UserRecord } from '@/src/types/domain';
 
-function RoleDialog({ user, onClose }: { user: UserRecord; onClose: () => void }) {
-  const { activeUser } = useSession();
-  const [role, setRole] = useState<RoleCode>(user.roles[0]);
-  const assign = useAction({
-    run: () => adminService.assignUserRoles(activeUser.id, user.id, [role]),
-    success: () => ({ title: `${user.displayName} is now ${ROLE_BY_CODE[role].label}` }),
-    failureTitle: 'Role not changed',
-    onSuccess: onClose,
-  });
-  return (
-    <DialogContent title={`Role for ${user.displayName}`} description="Changes this demo user in this browser only.">
-      <div className="space-y-5">
-        <FormField label="Role" hint={ROLE_BY_CODE[role].summary}>
-          {(control) => (
-            <Select {...control} value={role} onChange={(e) => setRole(ROLE_DEFINITIONS.find((r) => r.code === e.target.value)?.code ?? role)}>
-              {ROLE_DEFINITIONS.map((r) => (
-                <option key={r.code} value={r.code}>
-                  {r.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </FormField>
-        <div className="flex justify-end gap-3">
-          <DialogClose asChild>
-            <Button variant="secondary">Cancel</Button>
-          </DialogClose>
-          <Button disabled={assign.isPending || role === user.roles[0]} onClick={() => assign.mutate(undefined)}>
-            Save role
-          </Button>
-        </div>
-      </div>
-    </DialogContent>
-  );
-}
+type Open = { kind: 'add' } | { kind: 'edit' | 'delete'; user: UserRecord };
 
 export function UsersPanel() {
-  const { activeUser } = useSession();
-  const [editing, setEditing] = useState<UserRecord | null>(null);
+  const navigate = useNavigate();
+  const { activeUser, hasPermission } = useSession();
+  const canAssign = hasPermission('user-role:assign');
+  const filters = useUserFilters();
+  const [open, setOpen] = useState<Open | null>(null);
   const users = useQuery({ queryKey: ['users', activeUser.id], queryFn: () => adminService.getUsers(activeUser.id) });
   const setStatus = useAction({
     run: (user: UserRecord) => adminService.updateUserStatus(activeUser.id, user.id, user.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE'),
     success: (user) => ({ title: `${user.displayName} is ${user.status === 'ACTIVE' ? 'active' : 'disabled'}` }),
     failureTitle: 'Status not changed',
   });
+  const remove = useAction({
+    run: (user: UserRecord) => adminService.deleteUser(activeUser.id, user.id),
+    success: (_result, user) => ({ title: `${user.displayName} deleted` }),
+    failureTitle: 'User not deleted',
+    onSuccess: () => setOpen(null),
+  });
 
   return (
-    <Section title="Demo users" description="You cannot change your own role or status." flush>
+    <Section
+      title="Users"
+      description="You cannot change your own account here."
+      flush
+      action={
+        canAssign && (
+          <Button onClick={() => setOpen({ kind: 'add' })}>
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
+            Add user
+          </Button>
+        )
+      }
+    >
+      <UserFilters filters={filters} />
       <QueryView query={users}>
-        {(rows) => (
-          <DataTable
-            caption="Demo users"
-            rows={rows}
-            rowKey={(u) => u.id}
-            columns={[
-              {
-                header: 'User',
-                rowHeader: true,
-                cell: (u) => (
-                  <>
-                    <span className="block">{u.displayName}</span>
-                    <span className="block text-xs font-normal text-slate-600">{u.email}</span>
-                  </>
-                ),
-              },
-              { header: 'Role', cell: (u) => u.roles.map((r) => ROLE_BY_CODE[r].label).join(', ') },
-              { header: 'Status', cell: (u) => (u.status === 'ACTIVE' ? 'Active' : <strong className="text-danger">Disabled</strong>) },
-              { header: 'Last opened', hideBelow: 'lg', cell: (u) => formatDateTime(u.lastLoginAt) },
-              {
-                header: 'Actions',
-                cell: (u) =>
-                  u.id !== activeUser.id && (
-                    <div className="flex flex-wrap gap-2">
-                      <Button variant="secondary" size="sm" aria-label={`Change role for ${u.displayName}`} onClick={() => setEditing(u)}>
-                        Change role
-                      </Button>
-                      <Button
-                        variant={u.status === 'ACTIVE' ? 'outlineDanger' : 'secondary'}
-                        size="sm"
-                        disabled={setStatus.isPending}
-                        aria-label={`${u.status === 'ACTIVE' ? 'Disable' : 'Enable'} ${u.displayName}`}
-                        onClick={() => setStatus.mutate(u)}
-                      >
-                        {u.status === 'ACTIVE' ? 'Disable' : 'Enable'}
-                      </Button>
-                    </div>
+        {(all) => {
+          const rows = all.filter(filters.matches);
+          return rows.length === 0 ? (
+            <EmptyState
+              title="No users match"
+              action={
+                <Button variant="secondary" onClick={filters.clear}>
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <DataTable
+              caption="Users"
+              rows={rows}
+              rowKey={(u) => u.id}
+              columns={[
+                {
+                  header: 'User',
+                  rowHeader: true,
+                  cell: (u) => (
+                    <>
+                      <span className="block">{u.displayName}</span>
+                      <span className="block text-xs font-normal text-slate-600">{u.email}</span>
+                    </>
                   ),
-              },
-            ]}
-          />
-        )}
+                },
+                { header: 'Role', cell: (u) => u.roles.map((r) => ROLE_BY_CODE[r].label).join(', ') },
+                { header: 'Location', hideBelow: 'lg', cell: (u) => u.branch || 'Not set' },
+                { header: 'Status', cell: (u) => (u.status === 'ACTIVE' ? 'Active' : <strong className="text-danger">Disabled</strong>) },
+                { header: 'Last signed in', hideBelow: 'lg', cell: (u) => formatDateTime(u.lastLoginAt) },
+                {
+                  header: 'Actions',
+                  cell: (u) =>
+                    u.id === activeUser.id ? (
+                      <span className="text-xs text-slate-600">You</span>
+                    ) : (
+                      <Menu>
+                        <MenuTrigger asChild>
+                          <Button variant="secondary" size="sm" aria-label={`Actions for ${u.displayName}`}>
+                            Actions
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        </MenuTrigger>
+                        <MenuContent className="w-56">
+                          <MenuItem onSelect={() => setOpen({ kind: 'edit', user: u })}>Edit user</MenuItem>
+                          {canAssign && <MenuItem onSelect={() => navigate(`/admin?tab=permissions&user=${u.id}`)}>Manage permissions</MenuItem>}
+                          <MenuItem onSelect={() => setStatus.mutate(u)}>{u.status === 'ACTIVE' ? 'Disable account' : 'Enable account'}</MenuItem>
+                          <MenuSeparator />
+                          <MenuItem className="text-danger" onSelect={() => setOpen({ kind: 'delete', user: u })}>
+                            Delete user
+                          </MenuItem>
+                        </MenuContent>
+                      </Menu>
+                    ),
+                },
+              ]}
+            />
+          );
+        }}
       </QueryView>
-      <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>
-        {editing && <RoleDialog user={editing} onClose={() => setEditing(null)} />}
+      <Dialog open={Boolean(open)} onOpenChange={(next) => !next && setOpen(null)}>
+        {open?.kind === 'add' && <UserDialog onClose={() => setOpen(null)} />}
+        {open?.kind === 'edit' && <UserDialog user={open.user} onClose={() => setOpen(null)} />}
+        {open?.kind === 'delete' && (
+          <DialogContent title={`Delete ${open.user.displayName}?`} description="This cannot be undone. Someone who appears on orders or other records can only be disabled.">
+            <div className="flex justify-end gap-3">
+              <DialogClose asChild>
+                <Button variant="secondary">Cancel</Button>
+              </DialogClose>
+              <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(open.user)}>
+                Delete user
+              </Button>
+            </div>
+          </DialogContent>
+        )}
       </Dialog>
     </Section>
   );

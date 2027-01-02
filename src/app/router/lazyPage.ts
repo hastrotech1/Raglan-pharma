@@ -1,6 +1,6 @@
 import { lazy, type ComponentType } from 'react';
 
-const RELOADED_KEY = 'raglan-oms-demo-page-reload';
+const RELOADED_KEY = 'raglan-oms-page-reload';
 const RELOAD_GAP_MS = 30_000;
 
 export class PageLoadError extends Error {

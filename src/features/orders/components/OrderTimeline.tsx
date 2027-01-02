@@ -12,12 +12,15 @@ interface TimelineEvent {
   note?: string;
 }
 
+/** Steps that the resulting status would not explain. */
+const COMMAND_LABELS: Record<string, string | undefined> = { AMEND_ORDER: 'Order changed', CANCEL_ORDER: 'Cancelled', CREATE_BACK_ORDER: 'Back order created' };
+
 function eventsFrom({ statusHistory, creditAssessment, accountReview, clientFile, order }: OrderDetailBundle): TimelineEvent[] {
   const events: TimelineEvent[] = statusHistory.map((h) => ({
     id: h.id,
     at: h.occurredAt,
     who: h.actorDisplayName,
-    status: h.toStatus,
+    ...(COMMAND_LABELS[h.command] ? { label: COMMAND_LABELS[h.command] } : { status: h.toStatus }),
     note: h.note,
   }));
   if (creditAssessment?.decision === 'APPROVED') {
@@ -25,7 +28,7 @@ function eventsFrom({ statusHistory, creditAssessment, accountReview, clientFile
       id: creditAssessment.id,
       at: creditAssessment.decidedAt,
       who: creditAssessment.decidedByName,
-      label: 'Credit approved (simulated)',
+      label: 'Credit approved',
       note: creditAssessment.reasonText,
     });
   }

@@ -24,7 +24,7 @@ interface CompletedOrders {
 }
 
 /**
- * Seventeen finished orders (DEMO-0001 to DEMO-0017) that give lists something to page through
+ * Seventeen finished orders (ORD-0001 to ORD-0017) that give lists something to page through
  * and dashboards something to plot. Values come from the index alone, so they never change.
  */
 export function buildCompletedOrders(): CompletedOrders {
@@ -38,7 +38,7 @@ export function buildCompletedOrders(): CompletedOrders {
     const start = Date.UTC(2026, 11, 1 + Math.floor((n - 1) * 0.65), 8 + (n % 5), (n * 7) % 60);
     const failedFirst = n % 6 === 0;
     const id = `ord-c${String(n).padStart(2, '0')}`;
-    const reference = `DEMO-${String(n).padStart(4, '0')}`;
+    const reference = `ORD-${String(n).padStart(4, '0')}`;
     const pickMinutes = 55 + ((n * 13) % 70);
     const checkMinutes = pickMinutes + 20 + ((n * 5) % 25);
     const repickMinutes = checkMinutes + 35;
@@ -94,7 +94,7 @@ export function buildCompletedOrders(): CompletedOrders {
     out.pickLists.push({
       id: `pl-c${n}`,
       orderId: id,
-      reference: `DEMO-PL-${String(n).padStart(6, '0')}`,
+      reference: `PL-${String(n).padStart(6, '0')}`,
       generatedAt: at(start, 0),
     });
 
@@ -144,7 +144,7 @@ export function buildCompletedOrders(): CompletedOrders {
       addCheck(2, finalCheck, 0);
     }
 
-    const dispatchReference = `DEMO-DSP-${String(n).padStart(6, '0')}`;
+    const dispatchReference = `DSP-${String(n).padStart(6, '0')}`;
     out.dispatches.push({
       id: `dsp-c${n}`,
       orderId: id,
@@ -169,7 +169,7 @@ export function buildCompletedOrders(): CompletedOrders {
       orderReference: reference,
       dispatchId: `dsp-c${n}`,
       dispatchReference,
-      invoiceNumber: `DEMO-INV-${String(n).padStart(6, '0')}`,
+      invoiceNumber: `INV-${String(n).padStart(6, '0')}`,
       generatedAt: at(start, invoiceMinutes),
       currency: 'GBP',
       subtotal: invoiceLines.reduce((sum, l) => sum + Number(l.lineNet), 0).toFixed(2),

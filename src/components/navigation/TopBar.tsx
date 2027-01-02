@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Bell, ChevronDown, LogOut, Menu as MenuIcon, Search, User } from 'lucide-react';
 import { ROLE_BY_CODE, ROLE_DEFINITIONS } from '@/src/app/config/roles';
 import { useSession } from '@/src/app/providers/SessionContext';
+import { useUnsavedChanges } from '@/src/app/providers/UnsavedChanges';
 import { useUnreadCount } from '@/src/components/navigation/Sidebar';
 import { useToast } from '@/src/components/feedback/Toasts';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from '@/src/components/ui/Menu';
@@ -32,14 +33,16 @@ function OrderSearch() {
   );
 }
 
-/** Prototype shortcut past the login page. Real roles will come from the signed-in account. */
+/** Shortcut past the login page. Real roles will come from the signed-in account. */
 function RoleSelector() {
   const { activeUser, activeRole, usersQuery, switchUser } = useSession();
+  const { confirmLeave } = useUnsavedChanges();
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const users = (usersQuery.data ?? []).filter((u) => u.status === 'ACTIVE');
 
   async function change(userId: string) {
+    if (!(await confirmLeave())) return;
     try {
       await switchUser(userId);
       navigate('/');
@@ -57,14 +60,14 @@ function RoleSelector() {
           {initials(activeUser.displayName)}
         </span>
         <span className="leading-tight">
-          <span className="block text-xs text-slate-600">Demo role </span>
+          <span className="block text-xs text-slate-600">Role </span>
           <span className="block text-sm font-bold">{ROLE_BY_CODE[activeRole].shortLabel}</span>
           <span className="sr-only">, {activeUser.displayName}. Change role</span>
         </span>
         <ChevronDown className="h-4 w-4 text-slate-600" aria-hidden="true" />
       </MenuTrigger>
       <MenuContent>
-        <MenuLabel>Switch to see another person's screens without signing out. Demo only.</MenuLabel>
+        <MenuLabel>Switch to see another person's screens without signing out.</MenuLabel>
         <MenuRadioGroup value={activeUser.id} onValueChange={(id) => void change(id)}>
           {ROLE_DEFINITIONS.flatMap((role) =>
             users

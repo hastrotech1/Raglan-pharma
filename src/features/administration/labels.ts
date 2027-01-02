@@ -14,6 +14,12 @@ export const PERMISSION_LABELS: Record<PermissionCode, string> = {
   'order:read:own': 'See own orders',
   'order:read:all': 'See all orders',
   'order:read:released': 'See orders after release',
+  'order:amend': 'Change submitted orders',
+  'order:cancel': 'Cancel orders',
+  'client:update': 'Correct client details',
+  'client:assign': 'Assign clients to salesmen',
+  'product:manage': 'Add and edit products',
+  'stock:manage': 'Record stock',
   'credit:read': 'See credit applications',
   'credit:decide': 'Record credit decisions',
   'account-review:read': 'See account reviews',
@@ -37,3 +43,14 @@ export const PERMISSION_LABELS: Record<PermissionCode, string> = {
   'reference:manage': 'Manage reference lists',
   'audit:read': 'Read the audit log',
 };
+
+/** "+invoice:read, -credit:decide" becomes "Added: See invoices. Removed: Record credit decisions." */
+export function permissionChangeText(change: string | null): string {
+  const names = (sign: string) =>
+    (change ?? '')
+      .split(', ')
+      .filter((part) => part.startsWith(sign))
+      .map((part) => PERMISSION_LABELS[part.slice(1) as PermissionCode])
+      .join(', ');
+  return [names('+') && `Added: ${names('+')}.`, names('-') && `Removed: ${names('-')}.`].filter(Boolean).join(' ');
+}

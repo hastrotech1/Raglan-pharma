@@ -1,17 +1,24 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { useSession } from '@/src/app/providers/SessionContext';
 import { EmptyState, QueryView } from '@/src/components/feedback/StateDisplays';
 import { PageHeader } from '@/src/components/layout/PageHeader';
 import { DecisionNote } from '@/src/components/shared/DecisionNote';
 import { DataTable } from '@/src/components/tables/DataTable';
+import { Button } from '@/src/components/ui/Button';
+import { Dialog } from '@/src/components/ui/Dialog';
 import { Input, Label } from '@/src/components/ui/FormControls';
 import { formatMoney } from '@/src/lib/utils';
+import { ProductDialog, StockDialog } from '@/src/features/products/ProductDialogs';
 import { clientService } from '@/src/services';
+import type { ProductView } from '@/src/types/domain';
 
 export default function ProductsPage() {
-  const { preferences } = useSession();
+  const { preferences, hasPermission } = useSession();
+  const canEdit = hasPermission('product:manage');
+  const canStock = hasPermission('stock:manage');
+  const [open, setOpen] = useState<{ kind: 'add' } | { kind: 'edit' | 'stock'; product: ProductView } | null>(null);
   const [q, setQ] = useState('');
   const products = useQuery({
     queryKey: ['products', { q }],
@@ -20,7 +27,17 @@ export default function ProductsPage() {
   });
   return (
     <>
-      <PageHeader breadcrumbs={[{ label: 'Products' }]} title="Products" description="Placeholder products with made-up codes and prices." />
+      <PageHeader breadcrumbs={[{ label: 'Products' }]} title="Products"
+        description="Product codes, prices and stock."
+        actions={
+          canEdit && (
+            <Button size="lg" onClick={() => setOpen({ kind: 'add' })}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add product
+            </Button>
+          )
+        }
+      />
       <div role="search" aria-label="Products" className="mb-4 max-w-xl">
         <Label htmlFor="product-filter">Search</Label>
         <div className="relative">
@@ -44,7 +61,30 @@ export default function ProductsPage() {
                   { header: 'Code', hideBelow: 'sm', cell: (p) => <span className="font-mono text-xs">{p.code}</span> },
                   { header: 'Pack', cell: (p) => p.packSize },
                   { header: 'Price', align: 'right', cell: (p) => formatMoney(p.listPrice) },
-                  { header: 'Available to order', hideBelow: 'md', cell: (p) => (p.active ? 'Yes' : 'No') },
+                  { header: 'In stock', align: 'right', cell: (p) => p.stockOnHand },
+                  { header: 'Free', align: 'right', cell: (p) => (p.available === 0 ? <strong className="text-danger">0</strong> : p.available) },
+                  { header: 'Can be ordered', hideBelow: 'md', cell: (p) => (p.active ? 'Yes' : 'No') },
+                  ...(canEdit || canStock
+                    ? [
+                        {
+                          header: 'Actions',
+                          cell: (p: ProductView) => (
+                            <div className="flex gap-2">
+                              {canStock && (
+                                <Button variant="secondary" size="sm" aria-label={`Record stock of ${p.name}`} onClick={() => setOpen({ kind: 'stock', product: p })}>
+                                  Stock
+                                </Button>
+                              )}
+                              {canEdit && (
+                                <Button variant="secondary" size="sm" aria-label={`Edit ${p.name}`} onClick={() => setOpen({ kind: 'edit', product: p })}>
+                                  Edit
+                                </Button>
+                              )}
+                            </div>
+                          ),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             )}
@@ -52,9 +92,14 @@ export default function ProductsPage() {
         )}
       </QueryView>
       <div className="mt-3 space-y-1">
-        <DecisionNote id="OD-09">Placeholder prices, no tax.</DecisionNote>
+        <DecisionNote id="OD-09">Prices are not final. Tax is not included.</DecisionNote>
         <DecisionNote id="OD-23">Which system owns product records is undecided.</DecisionNote>
       </div>
+      <Dialog open={Boolean(open)} onOpenChange={(next) => !next && setOpen(null)}>
+        {open?.kind === 'add' && <ProductDialog onClose={() => setOpen(null)} />}
+        {open?.kind === 'edit' && <ProductDialog product={open.product} onClose={() => setOpen(null)} />}
+        {open?.kind === 'stock' && <StockDialog product={open.product} onClose={() => setOpen(null)} />}
+      </Dialog>
     </>
   );
 }

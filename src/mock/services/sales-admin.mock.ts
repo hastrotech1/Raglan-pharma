@@ -6,12 +6,14 @@ import {
   getActor,
   getOrder,
   hasOpenTask,
+  isInStock,
   notify,
   present,
   releaseToWarehouse,
   requirePermission,
   requireStatus,
   requireText,
+  salesmanFor,
   toView,
   touch,
 } from '@/src/mock/services/rules';
@@ -26,7 +28,7 @@ export const salesAdminMock: SalesAdminService = {
     const actor = getActor(state, actorId);
     requirePermission(actor, 'account-review:read');
     return state.accountReviews
-      .filter((r) => r.status !== 'RELEASED')
+      .filter((r) => r.status !== 'RELEASED' && getOrder(state, r.orderId).status === 'SUBMITTED')
       .map((review) => ({
         order: toView(getOrder(state, review.orderId), actor, state),
         review,
@@ -66,7 +68,7 @@ export const salesAdminMock: SalesAdminService = {
       order.holdReason = reason;
       touch(state, order);
       audit(state, { entityType: 'ORDER', entityId: order.id, eventType: 'ACCOUNT_REVIEW_HELD', previousState: 'SUBMITTED', newState: 'SUBMITTED', actor, metadata: { reasonCode: input.reasonCode } });
-      notify(state, order, { userId: order.salesmanId }, 'ORDER_HELD', `On hold: ${order.reference}`, `Sales Administration kept this order on hold. ${reason}`);
+      notify(state, order, { userId: salesmanFor(state, order) }, 'ORDER_HELD', `On hold: ${order.reference}`, `Sales Administration kept this order on hold. ${reason}`);
     } else {
       review.status = 'RELEASED';
       closeTasks(state, order, ['ACCOUNT_REVIEW'], actor);
@@ -117,7 +119,7 @@ export const salesAdminMock: SalesAdminService = {
       issuedAt,
       recipientSummary: `${client?.contactName ?? 'Applicant'}, ${client?.name ?? 'client'}`,
       standardText: [
-        'DEMONSTRATION NOTICE. Not sent to anyone.',
+        'INTERNAL RECORD. Not sent to anyone.',
         `Order ${order.reference} for ${client?.name ?? 'this client'} will not proceed.`,
         'The final wording and who sends it are subject to Raglan approval.',
         note?.trim() ? `Internal note: ${note.trim()}` : null,
@@ -126,7 +128,35 @@ export const salesAdminMock: SalesAdminService = {
         .join('\n'),
     });
     audit(state, { entityType: 'ORDER', entityId: orderId, eventType: 'REJECTION_NOTICE_RECORDED', previousState: 'REJECTED', newState: 'REJECTED', actor });
-    notify(state, order, { userId: order.salesmanId }, 'REJECTION_NOTICE', `Notice recorded: ${order.reference}`, 'Sales Administration recorded the simulated rejection notice.');
+    notify(state, order, { userId: salesmanFor(state, order) }, 'REJECTION_NOTICE', `Notice recorded: ${order.reference}`, 'Sales Administration recorded the rejection notice.');
+    saveState(state);
+    return toView(order, actor, state);
+  },
+
+  async getBackOrders(actorId) {
+    await request();
+    const state = loadState();
+    const actor = getActor(state, actorId);
+    requirePermission(actor, 'account-review:read');
+    return state.orders
+      .filter((o) => o.holdState === 'AWAITING_STOCK' && !o.deletedAt)
+      .sort((a, b) => (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''))
+      .map((order) => ({
+        order: toView(order, actor, state),
+        originalReference: state.orders.find((o) => o.id === order.backOrderOfId)?.reference ?? null,
+        inStock: isInStock(state, order),
+      }));
+  },
+
+  async releaseBackOrder(actorId, orderId) {
+    await request();
+    const state = loadState();
+    const actor = getActor(state, actorId);
+    requirePermission(actor, 'account-review:decide');
+    const order = getOrder(state, orderId);
+    if (order.holdState !== 'AWAITING_STOCK') throw problem(409, 'ILLEGAL_TRANSITION', 'Order has moved on', 'This order is no longer waiting for stock.');
+    tick(state);
+    releaseToWarehouse(state, order, { command: 'BACK_ORDER_RELEASE', actor, note: 'Back order released by hand.', pickListReference: nextReference(state, 'pickList') });
     saveState(state);
     return toView(order, actor, state);
   },

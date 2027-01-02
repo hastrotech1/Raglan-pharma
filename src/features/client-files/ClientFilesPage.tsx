@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
@@ -15,6 +16,7 @@ import { Button } from '@/src/components/ui/Button';
 import { Dialog, DialogContent } from '@/src/components/ui/Dialog';
 import { Input, Textarea } from '@/src/components/ui/FormControls';
 import { Tabs, TabsList, TabsPanel, TabsTrigger } from '@/src/components/ui/Tabs';
+import { ClientDocuments } from '@/src/features/client-files/ClientDocuments';
 import { useAction } from '@/src/hooks/useAction';
 import { useSelectedOrder } from '@/src/hooks/useSelectedOrder';
 import { useTab } from '@/src/hooks/useTab';
@@ -54,7 +56,7 @@ function ClientFileForm({ orderId, file, onDone }: { orderId: string; file: Clie
 
   return (
     <form noValidate onSubmit={(event) => void handleSubmit((data) => complete.mutate(data))(event)} className="grid gap-4 sm:grid-cols-2">
-      <Notice className="sm:col-span-2">These details were copied from the first order. The fields are illustrative.</Notice>
+      <Notice className="sm:col-span-2">These details were copied from the first order. The fields are subject to Raglan approval.</Notice>
       <FormField label="Trading name" required error={errors.tradingName?.message} className="sm:col-span-2">
         {(control) => <Input {...control} {...register('tradingName')} />}
       </FormField>
@@ -74,6 +76,9 @@ function ClientFileForm({ orderId, file, onDone }: { orderId: string; file: Clie
       <FormField label="Notes" className="sm:col-span-2">
         {(control) => <Textarea {...control} {...register('accountReferenceNotes')} />}
       </FormField>
+      <div className="sm:col-span-2">
+        <ClientDocuments file={file} />
+      </div>
       <div className="rounded-md border border-slate-300 p-3.5 sm:col-span-2">
         <label className="flex cursor-pointer items-start gap-3 text-sm font-semibold">
           <input
@@ -83,7 +88,7 @@ function ClientFileForm({ orderId, file, onDone }: { orderId: string; file: Clie
             aria-describedby="confirm-note"
             {...register('verifiedChecklistConfirmed')}
           />
-          The client file is complete (simulated)
+          The client file is complete
         </label>
         <div id="confirm-note" className="mt-1.5 pl-8">
           {errors.verifiedChecklistConfirmed && <p className="text-xs font-semibold text-danger">{errors.verifiedChecklistConfirmed.message}</p>}
@@ -112,12 +117,12 @@ function Waiting() {
       <QueryView query={files}>
         {(items) =>
           items.length === 0 ? (
-            <EmptyState title="No files waiting" description="A simulated credit approval creates one." />
+            <EmptyState title="No files waiting" description="A credit approval creates one." />
           ) : (
             <ul className="divide-y divide-slate-200">
               {items.map(({ order, creditAssessment }) => (
-                <QueueRow key={order.id} order={order} action={<Button onClick={() => select(order.id)}>Open file</Button>}>
-                  <p>Credit approved (simulated). The client file is the last step before release.</p>
+                <QueueRow key={order.id} order={order} action={order.allowedActions.includes('complete-client-file') && <Button onClick={() => select(order.id)}>Open file</Button>}>
+                  <p>Credit approved. The client file is the last step before release.</p>
                   <p className="text-xs">
                     Approved by {creditAssessment.decidedByName}, {formatDateTime(creditAssessment.decidedAt)}
                   </p>
@@ -153,9 +158,18 @@ function AllFiles() {
               rows={items}
               rowKey={(i) => i.clientFile.id}
               columns={[
-                { header: 'Client', rowHeader: true, cell: (i) => i.client.name },
+                {
+                  header: 'Client',
+                  rowHeader: true,
+                  cell: (i) => (
+                    <Link to={`/clients/${i.client.id}`} className="text-brand underline underline-offset-2">
+                      {i.client.name}
+                    </Link>
+                  ),
+                },
                 { header: 'Account', hideBelow: 'sm', cell: (i) => i.client.accountNumber ?? 'None yet' },
                 { header: 'File', cell: (i) => (i.clientFile.status === 'COMPLETE' ? 'Complete' : 'In progress') },
+                { header: 'Documents', align: 'right', hideBelow: 'sm', cell: (i) => i.clientFile.documents.length },
                 { header: 'Completed by', cell: (i) => i.clientFile.completedByName ?? 'Not yet' },
                 { header: 'Updated', hideBelow: 'md', cell: (i) => formatDateTime(i.clientFile.updatedAt) },
               ]}

@@ -21,8 +21,8 @@ function Awaiting({ onProduced }: { onProduced: (invoiceId: string) => void }) {
   const { activeUser, hasPermission } = useSession();
   const awaiting = useQuery({ queryKey: ['awaiting-invoice', activeUser.id], queryFn: () => invoiceService.getDispatchAwaitingInvoice(activeUser.id) });
   const produce = useAction({
-    run: ({ orderId, fail }: { orderId: string; fail: boolean }) => invoiceService.generateInvoice(activeUser.id, orderId, fail),
-    success: (invoice) => ({ title: `Mock invoice ${invoice.invoiceNumber} produced`, description: 'Nothing was sent.' }),
+    run: (orderId: string) => invoiceService.generateInvoice(activeUser.id, orderId),
+    success: (invoice) => ({ title: `Invoice ${invoice.invoiceNumber} produced`, description: 'Nothing was sent.' }),
     failureTitle: 'Invoice not produced',
     onSuccess: (invoice) => onProduced(invoice.id),
   });
@@ -45,12 +45,7 @@ function Awaiting({ onProduced }: { onProduced: (invoiceId: string) => void }) {
                     action={
                       hasPermission('invoice:generate') && (
                         <div className="flex flex-wrap gap-2">
-                          {!failed && (
-                            <Button variant="secondary" disabled={produce.isPending} onClick={() => produce.mutate({ orderId: order.id, fail: true })}>
-                              Simulate a failure
-                            </Button>
-                          )}
-                          <Button disabled={produce.isPending} onClick={() => produce.mutate({ orderId: order.id, fail: false })}>
+                          <Button disabled={produce.isPending} onClick={() => produce.mutate(order.id)}>
                             {failed ? 'Try again' : 'Produce invoice'}
                           </Button>
                         </div>
@@ -86,7 +81,7 @@ export default function InvoicesPage() {
 
   return (
     <>
-      <PageHeader breadcrumbs={[{ label: 'Invoices' }]} title="Invoices" description="Mock documents with placeholder prices." />
+      <PageHeader breadcrumbs={[{ label: 'Invoices' }]} title="Invoices" description="Invoices for dispatched orders. Prices are not final." />
       <Tabs {...tab}>
         <TabsList aria-label="Invoices">
           <TabsTrigger value="waiting">Waiting</TabsTrigger>
@@ -96,14 +91,14 @@ export default function InvoicesPage() {
           <Awaiting onProduced={show} />
         </TabsPanel>
         <TabsPanel value="all">
-          <Section title="Mock invoices" flush>
+          <Section title="Invoices" flush>
             <QueryView query={invoices}>
               {(rows) =>
                 rows.length === 0 ? (
                   <EmptyState title="No invoices yet" />
                 ) : (
                   <DataTable
-                    caption="Mock invoices"
+                    caption="Invoices"
                     dense={preferences.tableDensity === 'compact'}
                     rows={rows}
                     rowKey={(i) => i.id}
@@ -138,7 +133,7 @@ export default function InvoicesPage() {
       </div>
       <Dialog open={Boolean(open)} onOpenChange={(next) => !next && show(null)}>
         {open && (
-          <DialogContent className="max-w-2xl" title={`Mock invoice ${open.invoiceNumber}`} description="Raglan OMS prototype">
+          <DialogContent className="max-w-2xl" title={`Invoice ${open.invoiceNumber}`} description="Raglan Pharmaceuticals">
             <InvoiceDocument invoice={open} />
             <div className="no-print mt-6 flex justify-end gap-3">
               <DialogClose asChild>

@@ -11,6 +11,7 @@ import {
   requirePermission,
   requireStatus,
   requireText,
+  salesmanFor,
   toView,
   touch,
 } from '@/src/mock/services/rules';
@@ -72,8 +73,8 @@ export const creditMock: CreditService = {
     if (input.decision === 'REJECTED') {
       moveOrder(state, order, 'REJECTED', { command: 'CREDIT_REJECTED', actor, note: reason });
       openTask(state, order, 'REJECTION_NOTICE', `Record the rejection notice for ${client.name}`);
-      notify(state, order, { userId: order.salesmanId }, 'REJECTION_NOTICE', `Rejected: ${order.reference}`, `Simulated decision for ${client.name}. Reason: ${reason}`);
-      notify(state, order, { role: 'SALES_ADMIN' }, 'REJECTION_NOTICE', `Notice due: ${order.reference}`, `Record the simulated rejection notice for ${client.name}.`);
+      notify(state, order, { userId: salesmanFor(state, order) }, 'REJECTION_NOTICE', `Rejected: ${order.reference}`, `Decision for ${client.name}. Reason: ${reason}`);
+      notify(state, order, { role: 'SALES_ADMIN' }, 'REJECTION_NOTICE', `Notice due: ${order.reference}`, `Record the rejection notice for ${client.name}.`);
     } else {
       // The status stays PENDING_CREDIT_APPROVAL until the client file is complete (BRL-02).
       touch(state, order);
@@ -95,6 +96,7 @@ export const creditMock: CreditService = {
             accountReferenceNotes: `Copied from ${order.reference}.`,
             verifiedChecklistConfirmed: false,
           },
+          documents: [],
           completedByUserId: null,
           completedByName: null,
           completedAt: null,
@@ -102,7 +104,7 @@ export const creditMock: CreditService = {
         });
       }
       openTask(state, order, 'CLIENT_FILE', `Complete the client file for ${client.name}`);
-      notify(state, order, { role: 'SALES_LEDGER' }, 'CLIENT_FILE_REQUIRED', `Client file needed: ${order.reference}`, `${client.name} was approved in this demonstration. The order waits for its client file.`);
+      notify(state, order, { role: 'SALES_LEDGER' }, 'CLIENT_FILE_REQUIRED', `Client file needed: ${order.reference}`, `${client.name} was approved. The order waits for its client file.`);
       audit(state, { entityType: 'ORDER', entityId: orderId, eventType: 'CREDIT_APPROVED', previousState: 'PENDING_CREDIT_APPROVAL', newState: 'PENDING_CREDIT_APPROVAL', actor, metadata: { reasonCode: input.reasonCode } });
     }
     saveState(state);

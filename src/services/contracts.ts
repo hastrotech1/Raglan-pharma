@@ -4,6 +4,7 @@ import type {
   AuditLogEntry,
   Client,
   ClientFile,
+  ClientDocument,
   ClientFileData,
   CreditAssessment,
   DeliveryDetails,
@@ -15,8 +16,10 @@ import type {
   OrderSummaryView,
   PermissionCode,
   PickList,
-  Product,
+  ProductView,
   ReasonCode,
+  ReasonCodeCategory,
+  ReasonOutcome,
   RoleCode,
   SystemConfigSettings,
   UserRecord,
@@ -118,6 +121,37 @@ export interface SubmitCheckInput {
   lines: Array<{ orderItemId: string; actualQty: number }>;
 }
 
+export interface ProductInput {
+  id?: string;
+  code: string;
+  name: string;
+  packSize: string;
+  unitOfMeasure: string;
+  listPrice: string | null;
+  active: boolean;
+}
+
+export interface StockAdjustment {
+  /** RECEIVE adds to the stock. COUNT replaces it. */
+  kind: 'RECEIVE' | 'COUNT';
+  quantity: number;
+  note: string;
+}
+
+export interface ReasonCodeInput {
+  id?: string;
+  category: ReasonCodeCategory;
+  outcome?: ReasonOutcome;
+  label: string;
+  active: boolean;
+}
+
+export interface DocumentContent {
+  name: string;
+  type: string;
+  data: ArrayBuffer;
+}
+
 export interface OrderService {
   getOrders(actorId: string, filters?: OrderFilterParams): Promise<PaginatedResult<OrderSummaryView>>;
   getOrderById(actorId: string, orderId: string): Promise<OrderDetailBundle | null>;
@@ -125,13 +159,24 @@ export interface OrderService {
   updateDraft(actorId: string, orderId: string, input: UpdateOrderDraftInput): Promise<OrderSummaryView>;
   deleteDraft(actorId: string, orderId: string): Promise<void>;
   submitOrder(actorId: string, orderId: string, expectedVersion: number): Promise<OrderSummaryView>;
+  /** Changes a submitted order, until picking starts or credit is decided. */
+  amendOrder(actorId: string, orderId: string, input: Omit<UpdateOrderDraftInput, 'clientId'>): Promise<OrderSummaryView>;
+  /** Stops a submitted order, until picking starts. */
+  cancelOrder(actorId: string, orderId: string, input: { reasonCode: string; reasonText: string }): Promise<OrderSummaryView>;
 }
 
 export interface ClientService {
   getClients(actorId: string, params?: { q?: string; lifecycleStatus?: string }): Promise<Client[]>;
   getClientById(actorId: string, clientId: string): Promise<Client | null>;
   createProspectClient(actorId: string, input: CreateClientInput): Promise<CreateClientResponse>;
-  getProducts(params?: { q?: string; activeOnly?: boolean }): Promise<Product[]>;
+  updateClient(actorId: string, clientId: string, input: CreateClientInput): Promise<Client>;
+  /** Moves every listed client to one salesman, who then also sees their orders. */
+  assignClients(actorId: string, clientIds: string[], salesmanId: string): Promise<Client[]>;
+  getProducts(params?: { q?: string; activeOnly?: boolean }): Promise<ProductView[]>;
+  /** Adds a product, or edits the one named by `id`. */
+  saveProduct(actorId: string, input: ProductInput): Promise<ProductView>;
+  /** Also releases back orders that the new stock covers. */
+  adjustStock(actorId: string, productId: string, input: StockAdjustment): Promise<{ product: ProductView; releasedReferences: string[] }>;
 }
 
 export interface SalesAdminService {
@@ -143,6 +188,8 @@ export interface SalesAdminService {
   ): Promise<OrderSummaryView>;
   getPendingRejections(actorId: string): Promise<Array<{ order: OrderSummaryView; assessment: CreditAssessment }>>;
   issueRejectionNotice(actorId: string, orderId: string, customNotes?: string): Promise<OrderSummaryView>;
+  getBackOrders(actorId: string): Promise<Array<{ order: OrderSummaryView; originalReference: string | null; inStock: boolean }>>;
+  releaseBackOrder(actorId: string, orderId: string): Promise<OrderSummaryView>;
 }
 
 export interface CreditService {
@@ -160,6 +207,10 @@ export interface ClientFileService {
   getAllClientFiles(actorId: string): Promise<Array<{ client: Client; clientFile: ClientFile }>>;
   saveClientFileProgress(actorId: string, orderId: string, data: ClientFileData): Promise<ClientFile>;
   completeClientFile(actorId: string, orderId: string, data: ClientFileData): Promise<OrderSummaryView>;
+  addDocument(actorId: string, clientId: string, document: DocumentContent): Promise<ClientDocument>;
+  getDocument(actorId: string, clientId: string, documentId: string): Promise<DocumentContent>;
+  /** Only while the file is in progress. */
+  removeDocument(actorId: string, clientId: string, documentId: string): Promise<void>;
 }
 
 export interface WarehouseService {
@@ -168,7 +219,9 @@ export interface WarehouseService {
     actorId: string,
     orderId: string,
     lines: PickLineInput[],
-  ): Promise<WarehousePick>;
+    /** Sends what was picked, and puts the shortage on a back order. */
+    backOrderShortage?: boolean,
+  ): Promise<{ pick: WarehousePick; backOrderReference: string | null }>;
   getCheckQueue(actorId: string): Promise<Array<{ order: OrderSummaryView; latestPick: WarehousePick; previousChecks: WarehouseCheck[] }>>;
   getCheckHistory(actorId: string): Promise<Array<{ order: OrderSummaryView; check: WarehouseCheck }>>;
   submitCheck(
@@ -198,6 +251,7 @@ export interface ReportSummary {
   openTasksCount: number;
   openTasksByType: Array<{ type: WorkflowTaskType; count: number }>;
   heldOrdersCount: number;
+  cancelledCount: number;
   failedChecksTotal: number;
   checksTotal: number;
   /** Only orders that a person had to release. Automatic releases take no time. */
@@ -207,6 +261,21 @@ export interface ReportSummary {
   dailyVolume: Array<{ label: string; value: number; secondaryValue: number }>;
 }
 
+export interface UserInput {
+  displayName: string;
+  email: string;
+  phone: string;
+  role: RoleCode;
+  jobTitle: string;
+  department: string;
+  branch: string;
+}
+
+export interface PermissionChange {
+  add?: PermissionCode[];
+  remove?: PermissionCode[];
+}
+
 export interface AdminService {
   getUsers(actorId: string): Promise<UserRecord[]>;
   updateOwnProfile(
@@ -214,11 +283,19 @@ export interface AdminService {
     patch: Partial<Pick<UserRecord, 'displayName' | 'phone' | 'jobTitle' | 'department' | 'branch'>>,
   ): Promise<UserRecord>;
   updateUserStatus(actorId: string, userId: string, status: UserStatus): Promise<UserRecord>;
-  assignUserRoles(actorId: string, userId: string, roles: RoleCode[]): Promise<UserRecord>;
-  getRolePermissionsMatrix(): Promise<Record<RoleCode, readonly PermissionCode[]>>;
+  createUser(actorId: string, input: UserInput): Promise<UserRecord>;
+  /** A new role starts from that role's permissions, so the person's own changes are dropped. */
+  updateUser(actorId: string, userId: string, input: UserInput): Promise<UserRecord>;
+  /** Refused once the user appears on any record. Disable them instead. */
+  deleteUser(actorId: string, userId: string): Promise<void>;
+  /** Applies to every listed user, or to none of them. */
+  changePermissions(actorId: string, userIds: string[], change: PermissionChange): Promise<UserRecord[]>;
   getConfig(): Promise<SystemConfigSettings>;
   updateConfig<K extends keyof SystemConfigSettings>(actorId: string, key: K, value: SystemConfigSettings[K]): Promise<SystemConfigSettings>;
+  /** Reasons in use. */
   getReasonCodes(): Promise<ReasonCode[]>;
+  getAllReasonCodes(actorId: string): Promise<ReasonCode[]>;
+  saveReasonCode(actorId: string, input: ReasonCodeInput): Promise<ReasonCode>;
   getAuditLogs(
     actorId: string,
     filters?: { entityId?: string; entityType?: AuditLogEntry['entityType'] },
@@ -237,16 +314,20 @@ export interface ReportService {
 }
 
 /**
- * Authentication boundary. The prototype picks a demo user; the real adapter will call the API's
+ * Authentication boundary. For now it picks a user; the real adapter will call the API's
  * session endpoints, and the acting user will then come from the session, not from an argument.
  */
-export interface DemoSessionService {
-  getDemoUsers(): Promise<UserRecord[]>;
+export interface SessionService {
+  getAccounts(): Promise<UserRecord[]>;
   /** Simulated. The password is compared and dropped, and no token comes back. */
   signIn(email: string, password: string): Promise<UserRecord>;
   startSession(userId: string): Promise<UserRecord>;
-  resetDemoData(): Promise<void>;
-  setOutage(on: boolean): Promise<void>;
-  /** Calls back when another tab changes the demo data. Returns a function that stops listening. */
+  resetData(): Promise<void>;
+  /** No email is sent yet, so the code comes back here. The real API must send it, and answer the same for every address. */
+  requestPasswordReset(email: string): Promise<{ code: string; minutes: number }>;
+  verifyResetCode(email: string, code: string): Promise<{ token: string }>;
+  resetPassword(token: string, password: string): Promise<void>;
+  changePassword(actorId: string, current: string, next: string): Promise<void>;
+  /** Calls back when another tab changes the data. Returns a function that stops listening. */
   onChangedElsewhere(listener: () => void): () => void;
 }
