@@ -26,7 +26,7 @@ interface Session {
   switchUser: (userId: string) => Promise<UserRecord>;
   /** Becomes the first active user who holds this role. */
   switchRole: (role: RoleCode) => Promise<UserRecord>;
-  endSession: () => void;
+  endSession: () => Promise<void>;
   resetData: () => Promise<void>;
 }
 
@@ -34,19 +34,27 @@ const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const usersQuery = useQuery({ queryKey: ['accounts'], queryFn: () => sessionService.getAccounts() });
   const [userId, setUserId] = useState<string | null>(() => readStored<string | null>(USER_KEY, null, 'visit'));
   const [preferences, setPreferences] = useState<UserPreferences>(() => ({
     ...DEFAULT_PREFERENCES,
     ...readStored<Partial<UserPreferences>>(PREFERENCES_KEY, {}),
   }));
 
-  const activeUser = usersQuery.data?.find((u) => u.id === userId && u.status === 'ACTIVE') ?? null;
-
   const chooseUser = useCallback((id: string | null) => {
     setUserId(id);
     writeStored(USER_KEY, id, 'visit');
   }, []);
+
+  const usersQuery = useQuery({
+    queryKey: ['accounts'],
+    queryFn: async () => {
+      const signedIn = await sessionService.signedInUserId();
+      // A real session decides who this is, and ends here too when it has run out.
+      if (signedIn !== undefined) chooseUser(signedIn);
+      return sessionService.getAccounts();
+    },
+  });
+  const activeUser = usersQuery.data?.find((u) => u.id === userId && u.status === 'ACTIVE') ?? null;
 
   const enter = useCallback(
     async (user: UserRecord) => {
@@ -71,7 +79,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [switchUser],
   );
 
-  const endSession = useCallback(() => chooseUser(null), [chooseUser]);
+  const endSession = useCallback(async () => {
+    // Signed out on this screen whatever happens, even with no connection.
+    await sessionService.signOut().catch(() => undefined);
+    chooseUser(null);
+    // The next person here must not see what this one had open.
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'accounts' });
+  }, [chooseUser, queryClient]);
 
   const resetData = useCallback(async () => {
     await sessionService.resetData();

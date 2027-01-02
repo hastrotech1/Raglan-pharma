@@ -56,7 +56,7 @@ export const DECISION_BY_ID = {
   'OD-08': {
     topic: 'Records and retention',
     question: 'What must be kept, for how long, and how must tampering be shown?',
-    currentBehaviour: 'Nothing is purged. Data lives only in this browser.',
+    currentBehaviour: 'Nothing is purged. Data lives in Appwrite, or only in the browser when that is not connected.',
     owner: 'Compliance',
   },
   'OD-09': {
@@ -140,7 +140,7 @@ export const DECISION_BY_ID = {
   'OD-22': {
     topic: 'Hosting and recovery',
     question: 'Where will the system run, and how fast must it recover?',
-    currentBehaviour: 'Not applicable. The system runs in a browser with no server.',
+    currentBehaviour: 'The demonstration runs on Appwrite Cloud, on servers in Frankfurt. There is no recovery plan.',
     owner: 'IT',
   },
   'OD-23': {

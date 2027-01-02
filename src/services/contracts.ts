@@ -288,6 +288,8 @@ export interface AdminService {
   updateUser(actorId: string, userId: string, input: UserInput): Promise<UserRecord>;
   /** Refused once the user appears on any record. Disable them instead. */
   deleteUser(actorId: string, userId: string): Promise<void>;
+  /** A new password to hand over in person. It replaces the old one, and is shown once. */
+  issueTemporaryPassword(actorId: string, userId: string): Promise<{ password: string }>;
   /** Applies to every listed user, or to none of them. */
   changePermissions(actorId: string, userIds: string[], change: PermissionChange): Promise<UserRecord[]>;
   getConfig(): Promise<SystemConfigSettings>;
@@ -314,12 +316,15 @@ export interface ReportService {
 }
 
 /**
- * Authentication boundary. For now it picks a user; the real adapter will call the API's
- * session endpoints, and the acting user will then come from the session, not from an argument.
+ * Authentication boundary. With built-in data it picks a user. With Appwrite it signs in for real:
+ * the server takes the acting user from the session, and ignores the one named in an argument.
  */
 export interface SessionService {
+  /** Who the session belongs to, or null. Undefined where there are no sessions, and the page keeps track. */
+  signedInUserId(): Promise<string | null | undefined>;
+  /** Everyone, or nobody until someone has signed in with Appwrite. */
   getAccounts(): Promise<UserRecord[]>;
-  /** Simulated. The password is compared and dropped, and no token comes back. */
+  signOut(): Promise<void>;
   signIn(email: string, password: string): Promise<UserRecord>;
   startSession(userId: string): Promise<UserRecord>;
   resetData(): Promise<void>;

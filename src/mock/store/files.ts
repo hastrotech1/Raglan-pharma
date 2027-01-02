@@ -6,6 +6,21 @@ import type { DocumentContent } from '@/src/services/contracts';
  */
 const DATABASE = 'raglan-oms-files';
 const STORE = 'documents';
+
+/** Where documents are kept when that is not this browser. */
+export interface FileHost {
+  put: (id: string, content: DocumentContent) => Promise<void>;
+  get: (id: string) => Promise<DocumentContent | undefined>;
+  delete: (id: string) => Promise<void>;
+  clear: () => Promise<void>;
+}
+
+let host: FileHost | null = null;
+
+export function setFileHost(next: FileHost | null): void {
+  host = next;
+}
+
 const memory = new Map<string, DocumentContent>();
 
 function open(): Promise<IDBDatabase> {
@@ -37,20 +52,24 @@ async function run<T>(mode: IDBTransactionMode, operation: (store: IDBObjectStor
 const supported = () => typeof window.indexedDB !== 'undefined';
 
 export async function putFile(id: string, content: DocumentContent): Promise<void> {
-  if (supported()) await run('readwrite', (store) => store.put(content, id));
+  if (host) await host.put(id, content);
+  else if (supported()) await run('readwrite', (store) => store.put(content, id));
   else memory.set(id, content);
 }
 
 export async function getFile(id: string): Promise<DocumentContent | undefined> {
+  if (host) return host.get(id);
   return supported() ? run<DocumentContent | undefined>('readonly', (store) => store.get(id)) : memory.get(id);
 }
 
 export async function deleteFile(id: string): Promise<void> {
-  if (supported()) await run('readwrite', (store) => store.delete(id));
+  if (host) await host.delete(id);
+  else if (supported()) await run('readwrite', (store) => store.delete(id));
   else memory.delete(id);
 }
 
 export async function clearFiles(): Promise<void> {
-  if (supported()) await run('readwrite', (store) => store.clear());
+  if (host) await host.clear();
+  else if (supported()) await run('readwrite', (store) => store.clear());
   else memory.clear();
 }

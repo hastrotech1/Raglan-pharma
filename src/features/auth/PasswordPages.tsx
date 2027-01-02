@@ -13,7 +13,7 @@ import { Input } from '@/src/components/ui/FormControls';
 import { AuthLayout } from '@/src/features/auth/AuthLayout';
 import { PasswordField } from '@/src/features/auth/PasswordField';
 import { DIFFERENT, newPasswordFields, samePassword } from '@/src/features/auth/passwordSchema';
-import { sessionService } from '@/src/services';
+import { isShared, sessionService } from '@/src/services';
 import { errorMessage } from '@/src/services/errors';
 
 function Step({ title, intro, error, children }: { title: string; intro: string; error: unknown; children: ReactNode }) {
@@ -46,6 +46,12 @@ export function ForgotPasswordPage() {
     mutationFn: ({ email }: { email: string }) => sessionService.requestPasswordReset(email),
     onSuccess: ({ code, minutes }, { email }) => navigate('/verify-code', { state: { email, code, minutes } }),
   });
+  if (isShared)
+    return (
+      <Step title="Forgot your password?" intro="Ask a System Administrator for a temporary one." error={null}>
+        <Notice title="What they do">In Administration, they open the Actions menu beside your name and choose Give temporary password. Change it from your profile once you are in.</Notice>
+      </Step>
+    );
   return (
     <Step title="Forgot your password?" intro="Enter your email address to get a code." error={send.error}>
       <form noValidate className="space-y-4" onSubmit={(event) => void handleSubmit((values) => send.mutate(values))(event)}>

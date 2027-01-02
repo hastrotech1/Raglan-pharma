@@ -2,7 +2,7 @@
   "name": "raglan-oms-prototype",
   "private": true,
   "version": "0.2.0",
-  "description": "Frontend-first reference implementation of the Raglan Order Management System. Built-in data, no backend.",
+  "description": "Frontend-first reference implementation of the Raglan Order Management System. Built-in data, or shared data on Appwrite.",
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -14,6 +14,9 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:e2e": "playwright test",
+    "test:live": "playwright test -c playwright.live.config.ts",
+    "appwrite:setup": "vite build -c vite.appwrite.config.ts --mode function && vite build -c vite.appwrite.config.ts --mode setup && node --env-file-if-exists=.env.appwrite dist-appwrite/setup.mjs",
+    "dev:shared": "vite --port 3000 --mode appwrite",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
@@ -53,6 +56,7 @@
     "jest": "^30.5.2",
     "jest-axe": "^11.0.0",
     "jest-environment-jsdom": "^30.5.2",
+    "node-appwrite": "^33.1.1",
     "playwright-core": "1.63.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",

@@ -16,5 +16,5 @@
     "noEmit": true,
     "paths": { "@/*": ["./*"] }
   },
-  "include": ["src", "tests", "*.config.ts"]
+  "include": ["src", "tests", "appwrite", "*.config.ts"]
 }

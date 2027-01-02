@@ -3,6 +3,7 @@ import { permissionsFor, permissionsForRoles } from '@/src/app/config/permission
 import { loadState, nextId, saveState, tick } from '@/src/mock/store/database';
 import { problem, request } from '@/src/mock/store/network';
 import { audit, getActor, requirePermission, requireText } from '@/src/mock/services/rules';
+import { hashSecret, randomHex } from '@/src/mock/store/passwords';
 import type { MockDatabaseState } from '@/src/mock/types/database';
 import type { AdminService, UserInput } from '@/src/services/contracts';
 import type { ReasonCode, UserRecord } from '@/src/types/domain';
@@ -104,6 +105,23 @@ export const adminMock: AdminService = {
     state.passwordResets = state.passwordResets.filter((r) => r.userId !== userId);
     audit(state, { entityType: 'USER', entityId: userId, eventType: 'USER_DELETED', previousState: user.roles[0], newState: null, actor, metadata: { displayName: user.displayName } });
     saveState(state);
+  },
+
+  async issueTemporaryPassword(actorId, userId) {
+    await request();
+    requirePermission(getActor(loadState(), actorId), 'user:manage');
+    const password = randomHex(6);
+    const salt = randomHex(16);
+    const hash = await hashSecret(password, salt);
+    // Read again: hashing takes time, and another tab may have saved meanwhile.
+    const state = loadState();
+    const actor = getActor(state, actorId);
+    const user = targetUser(state, actor, userId);
+    tick(state);
+    state.credentials[user.id] = { salt, hash };
+    audit(state, { entityType: 'USER', entityId: user.id, eventType: 'PASSWORD_RESET', previousState: null, newState: null, actor });
+    saveState(state);
+    return { password };
   },
 
   async changePermissions(actorId, userIds, { add = [], remove = [] }) {

@@ -15,7 +15,7 @@ The app shows the same register under **Guide**. The source is `src/app/config/d
 | OD-05 | **Failed-check escalation threshold.** How many failed checks should alert a manager? | No threshold is set, so no alert is raised. Failed checks are only counted. | Warehouse manager |
 | OD-06 | **Barcode scanning.** Is barcode scanning needed in the first release? | Off. Quantities are typed. | Warehouse manager, sponsor |
 | OD-07 | **Electronic invoice delivery.** Do clients accept electronic invoices, and what is the paper fallback? | Invoices can be viewed and printed. None is delivered. | Sales Ledger |
-| OD-08 | **Records and retention.** What must be kept, for how long, and how must tampering be shown? | Nothing is purged. Data lives only in this browser. | Compliance |
+| OD-08 | **Records and retention.** What must be kept, for how long, and how must tampering be shown? | Nothing is purged. Data lives in Appwrite, or only in the browser when that is not connected. | Compliance |
 | OD-09 | **Pricing, currency and tax.** Where do prices come from, in which currency, and how is tax treated? | Prices and the pound sign are provisional. No tax or payable total is worked out. | Finance |
 | OD-10 | **Held-order exit rules.** How does a held order leave hold, and may Sales Administration reject it? | A held order stays held until someone releases it. It cannot be rejected here. | Sales Administration, Credit Control |
 | OD-11 | **Status after a failed check.** Does a failed check return the order to Released, or keep it at Picked? | The order returns to Released with a re-pick task. | Warehouse manager |
@@ -29,7 +29,7 @@ The app shows the same register under **Guide**. The source is `src/app/config/d
 | OD-19 | **Sessions, devices and outages.** What are the timeout, device and outage procedures? | Not shown. Sales Administration can enter a paper order for a salesman. | IT, Compliance |
 | OD-20 | **Number formats.** What format should order, pick list and invoice numbers have, and may gaps occur? | Provisional numbers that start with ORD, PL, DSP, INV and ACC. | Finance |
 | OD-21 | **Escalation recipients.** Who should receive a warehouse escalation? | The Manager role, if a threshold is ever set. | Warehouse manager |
-| OD-22 | **Hosting and recovery.** Where will the system run, and how fast must it recover? | Not applicable. The system runs in a browser with no server. | IT |
+| OD-22 | **Hosting and recovery.** Where will the system run, and how fast must it recover? | The demonstration runs on Appwrite Cloud, on servers in Frankfurt. There is no recovery plan. | IT |
 | OD-23 | **Master-data sources.** Which system owns product and client records, and how do they get here? | Products and clients are built in. | Sales Ledger, IT |
 | OD-24 | **Client-file documents.** Which documents make a client file complete, and must they be uploaded? | Documents can be added, but none is required. One confirmation box marks the file complete. | Sales Ledger, Compliance |
 | OD-25 | **Offline order capture.** Must salesmen be able to capture orders with no connection in the first release? | Not built. A connection is assumed. | Sales, IT |

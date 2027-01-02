@@ -4,7 +4,8 @@ For the person showing the system to Raglan. The [README](../README.md) says how
 
 ## Before the session
 
-- Reset the data from **Preferences**.
+- Decide whether to show it on built-in data, or on [shared data](APPWRITE.md) so that several people can work on the same orders at once.
+- Reset the data from **Preferences**. On shared data, sign in as the System Administrator first.
 - Say at the start that nothing is real and that no rule on screen is agreed unless Raglan confirms it.
 - Look for "Subject to Raglan approval". It marks each place where the system stands in for an open decision.
 
@@ -12,8 +13,8 @@ For the person showing the system to Raglan. The [README](../README.md) says how
 
 **Not in this stage**
 
-- No server, database or real sign-in. Data lives in one browser, so two people cannot work on the same orders.
-- Signing in is not secure. Every account shares one published password, and anyone can switch to any role.
+- On built-in data there is no server or real sign-in. Data lives in one browser, and anyone can switch to any role.
+- On shared data, sign-in and permissions are real, but everyone starts with the same password. It is a demonstration on Appwrite Cloud, not the agreed production system.
 - No email, courier, accounting or stock connection.
 - No offline order capture (OD-25), barcode scanning (OD-06), or batch and expiry capture (OD-16).
 
@@ -23,10 +24,10 @@ For the person showing the system to Raglan. The [README](../README.md) says how
 - Invoices show a subtotal of placeholder prices, with no tax or total (OD-09).
 - A flag on one client stands in for all existing-account checks (OD-04).
 - Stock is a single count for each product. Ordering more than is free gives a warning, and the picker can back-order the shortage (OD-12).
-- Client documents are kept only in the browser where they were added, and none is required (OD-24).
+- No client document is required (OD-24). On built-in data they are kept only in the browser where they were added.
 - Submitted orders can be changed or cancelled until picking starts (OD-17). A cancelled order is stored as Rejected, because the BRD fixes nine statuses.
-- Password reset codes appear on screen, because no email is sent.
-- The clock starts on 14 December 2026 and moves forward with each action, so every run looks the same.
+- No email is sent. On built-in data, password reset codes appear on screen. On shared data, an administrator gives out a temporary password.
+- On built-in data the clock starts on 14 December 2026 and moves forward with each action, so every run looks the same. Shared data uses the real time.
 
 **Not yet tested**
 

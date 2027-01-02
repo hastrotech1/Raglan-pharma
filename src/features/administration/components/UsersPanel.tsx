@@ -17,7 +17,7 @@ import { formatDateTime } from '@/src/lib/utils';
 import { adminService } from '@/src/services';
 import type { UserRecord } from '@/src/types/domain';
 
-type Open = { kind: 'add' } | { kind: 'edit' | 'delete'; user: UserRecord };
+type Open = { kind: 'add' } | { kind: 'edit' | 'delete' | 'password'; user: UserRecord };
 
 export function UsersPanel() {
   const navigate = useNavigate();
@@ -37,6 +37,16 @@ export function UsersPanel() {
     failureTitle: 'User not deleted',
     onSuccess: () => setOpen(null),
   });
+  const issue = useAction({
+    run: (user: UserRecord) => adminService.issueTemporaryPassword(activeUser.id, user.id),
+    success: (_result, user) => ({ title: `${user.displayName} has a new password` }),
+    failureTitle: 'Password not changed',
+  });
+  const close = () => {
+    setOpen(null);
+    // Gone from the page once the dialog closes.
+    issue.reset();
+  };
 
   return (
     <Section
@@ -102,6 +112,7 @@ export function UsersPanel() {
                           <MenuItem onSelect={() => setOpen({ kind: 'edit', user: u })}>Edit user</MenuItem>
                           {canAssign && <MenuItem onSelect={() => navigate(`/admin?tab=permissions&user=${u.id}`)}>Manage permissions</MenuItem>}
                           <MenuItem onSelect={() => setStatus.mutate(u)}>{u.status === 'ACTIVE' ? 'Disable account' : 'Enable account'}</MenuItem>
+                          <MenuItem onSelect={() => setOpen({ kind: 'password', user: u })}>Give temporary password</MenuItem>
                           <MenuSeparator />
                           <MenuItem className="text-danger" onSelect={() => setOpen({ kind: 'delete', user: u })}>
                             Delete user
@@ -115,9 +126,28 @@ export function UsersPanel() {
           );
         }}
       </QueryView>
-      <Dialog open={Boolean(open)} onOpenChange={(next) => !next && setOpen(null)}>
+      <Dialog open={Boolean(open)} onOpenChange={(next) => !next && close()}>
         {open?.kind === 'add' && <UserDialog onClose={() => setOpen(null)} />}
         {open?.kind === 'edit' && <UserDialog user={open.user} onClose={() => setOpen(null)} />}
+        {open?.kind === 'password' && (
+          <DialogContent title={`Temporary password for ${open.user.displayName}`} description="It replaces their current password. Hand it over in person, and ask them to change it from their profile.">
+            {issue.data ? (
+              <p aria-live="polite" className="rounded-md border border-slate-300 bg-slate-50 p-4 text-center font-mono text-xl tracking-wider">
+                {issue.data.password}
+              </p>
+            ) : null}
+            <div className="mt-5 flex justify-end gap-3">
+              <Button variant="secondary" onClick={close}>
+                {issue.data ? 'Done' : 'Cancel'}
+              </Button>
+              {!issue.data && (
+                <Button disabled={issue.isPending} onClick={() => issue.mutate(open.user)}>
+                  {issue.isPending ? 'Creating…' : 'Create password'}
+                </Button>
+              )}
+            </div>
+          </DialogContent>
+        )}
         {open?.kind === 'delete' && (
           <DialogContent title={`Delete ${open.user.displayName}?`} description="This cannot be undone. Someone who appears on orders or other records can only be disabled.">
             <div className="flex justify-end gap-3">
