@@ -28,7 +28,11 @@ import type {
  * The one place that chooses an implementation. For Stage 5, write HTTP adapters for the same
  * contracts (calling /api/v1) and swap them in here. Feature code stays as it is.
  */
-export const sessionService: DemoSessionService = asRemote(authMock);
+export const sessionService: DemoSessionService = {
+  ...asRemote(authMock),
+  // Not a request: it must return its stop function at once, not a promise.
+  onChangedElsewhere: authMock.onChangedElsewhere,
+};
 export const orderService: OrderService = asRemote(ordersMock);
 export const clientService: ClientService = asRemote(clientsMock);
 export const salesAdminService: SalesAdminService = asRemote(salesAdminMock);

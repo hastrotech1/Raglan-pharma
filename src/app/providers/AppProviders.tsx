@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
 import { SessionProvider } from '@/src/app/providers/SessionContext';
 import { ToastProvider } from '@/src/components/feedback/Toasts';
+import { sessionService } from '@/src/services';
 
 export function createQueryClient(): QueryClient {
   const client: QueryClient = new QueryClient({
@@ -20,6 +21,8 @@ export function createQueryClient(): QueryClient {
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [queryClient] = useState(createQueryClient);
+  // Another tab may have moved an order on, so show its work here too.
+  useEffect(() => sessionService.onChangedElsewhere(() => void queryClient.invalidateQueries()), [queryClient]);
   return (
     <QueryClientProvider client={queryClient}>
       <LazyMotion features={domAnimation} strict>

@@ -245,4 +245,6 @@ export interface DemoSessionService {
   startSession(userId: string): Promise<UserRecord>;
   resetDemoData(): Promise<void>;
   setOutage(on: boolean): Promise<void>;
+  /** Calls back when another tab changes the demo data. Returns a function that stops listening. */
+  onChangedElsewhere(listener: () => void): () => void;
 }
