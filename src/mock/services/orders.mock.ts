@@ -25,7 +25,7 @@ import {
 } from '@/src/mock/services/rules';
 import { addProspect } from '@/src/mock/services/clients.mock';
 import type { OrderFilterParams, OrderLineInput, OrderService } from '@/src/services/contracts';
-import type { Order, OrderItem, OrderSummaryView, ProblemDetailsError } from '@/src/types/domain';
+import type { Client, Order, OrderItem, OrderSummaryView, ProblemDetailsError } from '@/src/types/domain';
 
 /** `existing` lines keep the price they were ordered at. */
 function buildLines(state: MockDatabaseState, lines: OrderLineInput[], existing: OrderItem[] = []): OrderItem[] {
@@ -45,6 +45,17 @@ function buildLines(state: MockDatabaseState, lines: OrderLineInput[], existing:
       unitPriceSnapshot: product.listPrice,
     };
   });
+}
+
+/** Refuses a client that is missing, or that another salesman looks after. */
+function requireOwnClient(state: MockDatabaseState, clientId: string | null, salesmanId: string): Client | undefined {
+  if (!clientId) return undefined;
+  const client = state.clients.find((c) => c.id === clientId);
+  if (!client) throw problem(422, 'VALIDATION_FAILED', 'Unknown client', 'This client no longer exists.');
+  if (client.allocatedSalesmanId && client.allocatedSalesmanId !== salesmanId) {
+    throw problem(403, 'FORBIDDEN', 'Client not allocated', 'This client is allocated to another salesman.');
+  }
+  return client;
 }
 
 /** BRL-01. The field list itself is illustrative until Raglan settles OD-02. */
@@ -150,10 +161,10 @@ export const ordersMock: OrderService = {
     if (repeat) return toView(repeat, actor, state);
 
     const salesmanId = onBehalf && input.onBehalfOfSalesmanId ? input.onBehalfOfSalesmanId : actor.id;
-    const chosen = state.clients.find((c) => c.id === input.clientId);
-    if (chosen?.allocatedSalesmanId && chosen.allocatedSalesmanId !== salesmanId) {
-      throw problem(403, 'FORBIDDEN', 'Client not allocated', 'This client is allocated to another salesman.');
+    if (onBehalf && !state.users.some((u) => u.id === salesmanId && u.status === 'ACTIVE' && u.roles.includes('SALESMAN'))) {
+      throw problem(422, 'VALIDATION_FAILED', 'Choose a salesman', 'Orders can be entered only for an active salesman.');
     }
+    const chosen = requireOwnClient(state, input.clientId, salesmanId);
 
     const lines = buildLines(state, input.lines);
     const now = tick(state);
@@ -202,6 +213,7 @@ export const ordersMock: OrderService = {
     if (order.version !== input.expectedVersion) {
       throw problem(409, 'VERSION_CONFLICT', 'Draft changed elsewhere', 'This draft was changed in another window. Reload it, then make your edit again.');
     }
+    if (input.clientId !== order.clientId) requireOwnClient(state, input.clientId, order.salesmanId);
     const lines = buildLines(state, input.lines);
     tick(state);
     Object.assign(order, {

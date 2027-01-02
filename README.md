@@ -1,6 +1,9 @@
 # Raglan OMS
 
-The proposed Raglan order management system, built frontend first. It has no backend yet: every client, order and price is built-in sample data, nothing is sent, and signing in is not secure.
+The proposed Raglan order management system, built frontend first. Every client, order and price is fictional, and nothing is sent. It runs in one of two ways:
+
+- **Built-in data**, the default: no server, and each browser has its own copy. The sections below describe this.
+- **Shared data on Appwrite**: people sign in with a password and see each other's changes live. See [Shared data on Appwrite](docs/APPWRITE.md).
 
 ## Run it
 
@@ -19,7 +22,7 @@ The login page has ten accounts, at least one for each role. Open **Browse direc
 
 To change role without signing out, use the **Role** button at the top right.
 
-The login and roles only show what each person would see. They protect nothing: the future API must check every permission itself.
+The login and roles only show what each person would see. With built-in data they protect nothing. With Appwrite, the server checks every permission itself.
 
 Changes stay in this browser. To put everything back to the start, open **Preferences** and choose **Reset data**.
 
@@ -34,6 +37,7 @@ Each dashboard has a **My guide** menu with tasks for that role. Choose one and 
 ```bash
 npm run typecheck
 npm test                          # rules, forms, navigation, error states
+npm run test:live                 # order journeys on Appwrite, see docs/APPWRITE.md
 npm run test:e2e                  # the ten journeys, accessibility, phone and tablet
 npm run screenshots -- <folder>   # needs "npm run preview" running
 ```
@@ -49,6 +53,7 @@ The browser tests need Chromium once: `npx playwright install chromium`.
 | `src/components` | Shared interface parts |
 | `src/services` | The contracts that pages call, and the one place that picks an implementation |
 | `src/mock` | Built-in data and the services that stand in for the API |
+| `appwrite` | The server function, the tables and the setup script for shared data |
 | `src/types` | The proposed domain model |
 
-Pages never import mock data, only `src/services`. For Stage 5, write adapters for the contracts in `src/services/contracts.ts` that call `/api/v1`, and swap them in `src/services/index.ts`. Mock services take the acting user as an argument; the real API must take that user from the session instead.
+Pages never import mock data, only `src/services`. For Stage 5, write adapters for the contracts in `src/services/contracts.ts` that call `/api/v1`, and swap them in `src/services/index.ts`. `src/services/appwrite` is one such set of adapters. Mock services take the acting user as an argument; a server must take that user from the session instead, as `appwrite/server.ts` does.

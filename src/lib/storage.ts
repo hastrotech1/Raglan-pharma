@@ -5,7 +5,7 @@ const storageFor = (lifetime: Lifetime) => (lifetime === 'visit' ? window.sessio
 
 /**
  * Browser storage for preferences and app state only. No token or credential is ever kept here:
- * the app has none.
+ * with Appwrite, the session lives in a cookie that scripts cannot read, or in memory.
  */
 export function readStored<T>(key: string, fallback: T, lifetime: Lifetime = 'browser'): T {
   try {

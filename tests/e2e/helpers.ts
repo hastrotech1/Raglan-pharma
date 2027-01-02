@@ -1,12 +1,15 @@
 import { expect, test as base, type Page } from '@playwright/test';
 
+/** Appwrite answers 401 when asked who is signed in and nobody is, and the browser logs that. */
+const isSignedOut = (text: string) => Boolean(process.env.DEMO_PASSWORD) && text.includes('status of 401');
+
 /** Fails a test on any uncaught error or console error, whatever else it checks. */
 export const test = base.extend<{ noErrors: void }>({
   noErrors: [
     async ({ page }, use) => {
       const problems: string[] = [];
       page.on('pageerror', (error) => problems.push(error.message));
-      page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+      page.on('console', (message) => message.type() === 'error' && !isSignedOut(message.text()) && problems.push(message.text()));
       await use();
       expect(problems).toEqual([]);
     },
@@ -42,16 +45,24 @@ export const openDirectory = (page: Page) => page.getByRole('button', { name: /B
 export const directoryAccount = (page: Page, role: Role) =>
   page.getByRole('list', { name: 'Directory accounts' }).getByRole('button', { name: new RegExp(`${SHORT[role] ?? role}$`) }).first();
 
+/** Set by playwright.live.config.ts, where every account needs its password. */
+const PASSWORD = process.env.DEMO_PASSWORD;
+
 /** Signs in with one of the accounts in the directory. */
 export async function begin(page: Page, role: Role) {
   await page.goto('/login');
   await openDirectory(page);
   await directoryAccount(page, role).click();
+  if (PASSWORD) {
+    await page.getByLabel(/^Password/).fill(PASSWORD);
+    await page.locator('button[type=submit]').click();
+  }
   await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();
 }
 
-/** Changes role with the selector in the top bar. */
+/** Changes role with the selector in the top bar. On Appwrite, signs in as someone else. */
 export async function become(page: Page, role: Role) {
+  if (PASSWORD) return begin(page, role);
   await page.getByRole('button', { name: /^Role .*Change role$/ }).click();
   await page.getByRole('menuitemradio', { name: new RegExp(`^${role}`) }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: /dashboard/i })).toBeVisible();

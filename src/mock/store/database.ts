@@ -5,6 +5,21 @@ import type { MockDatabaseState } from '@/src/mock/types/database';
 const STORAGE_KEY = 'raglan-oms-data-v3';
 const MINUTES_PER_ACTION = 6;
 
+/** Where the dataset lives when it is not this browser. */
+export interface StateHost {
+  load: () => MockDatabaseState;
+  save: (state: MockDatabaseState) => void;
+  /** The real time, in place of the simulated clock. */
+  now: () => string;
+}
+
+let host: StateHost | null = null;
+
+/** The Appwrite function runs these same services on shared data, so the rules exist once. */
+export function setStateHost(next: StateHost | null): void {
+  host = next;
+}
+
 let current: MockDatabaseState | null = null;
 /** The stored text that `current` matches. Different text in storage means another tab saved. */
 let currentText: string | null = null;
@@ -39,6 +54,7 @@ function upgrade(stored: MockDatabaseState): MockDatabaseState {
  * Load, change and save without an `await` in between, or another tab's work can be lost.
  */
 export function loadState(): MockDatabaseState {
+  if (host) return host.load();
   const text = storedText();
   if (current && text === currentText) return current;
   currentText = text;
@@ -58,6 +74,7 @@ export function loadState(): MockDatabaseState {
 }
 
 export function saveState(state: MockDatabaseState): void {
+  if (host) return host.save(state);
   current = state;
   try {
     const text = JSON.stringify(state);
@@ -87,7 +104,7 @@ export function resetState(): MockDatabaseState {
 
 /** Moves the clock forward and returns the new time. Call once per simulated action. */
 export function tick(state: MockDatabaseState): string {
-  state.clock = new Date(Date.parse(state.clock) + MINUTES_PER_ACTION * 60_000).toISOString();
+  state.clock = host ? host.now() : new Date(Date.parse(state.clock) + MINUTES_PER_ACTION * 60_000).toISOString();
   return state.clock;
 }
 

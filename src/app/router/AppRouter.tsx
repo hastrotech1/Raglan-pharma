@@ -128,7 +128,7 @@ function SignOut() {
   const { leave } = useGuide();
   useEffect(() => {
     leave();
-    endSession();
+    void endSession();
   }, [endSession, leave]);
   return activeUser ? <PageSkeleton /> : <Navigate to="/login" replace />;
 }

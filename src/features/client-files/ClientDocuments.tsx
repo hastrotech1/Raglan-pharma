@@ -6,7 +6,7 @@ import { Button } from '@/src/components/ui/Button';
 import { useAction } from '@/src/hooks/useAction';
 import { saveFile } from '@/src/lib/csv';
 import { formatDateTime } from '@/src/lib/utils';
-import { clientFileService } from '@/src/services';
+import { clientFileService, isShared } from '@/src/services';
 import type { ClientFile } from '@/src/types/domain';
 
 const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -37,7 +37,7 @@ export function ClientDocuments({ file }: { file: ClientFile }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold">Documents</h3>
-          <p className="text-xs text-slate-600">PDF, JPG or PNG, up to 5 MB each. Kept in this browser only.</p>
+          <p className="text-xs text-slate-600">PDF, JPG or PNG, up to 5 MB each.{isShared ? '' : ' Kept in this browser only.'}</p>
         </div>
         {canEdit && (
           <>

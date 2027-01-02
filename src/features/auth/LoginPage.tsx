@@ -16,6 +16,7 @@ import { Button } from '@/src/components/ui/Button';
 import { Input } from '@/src/components/ui/FormControls';
 import { AuthLayout } from '@/src/features/auth/AuthLayout';
 import { PasswordField } from '@/src/features/auth/PasswordField';
+import { isShared, startingAccounts } from '@/src/services';
 import { errorMessage } from '@/src/services/errors';
 import type { UserRecord } from '@/src/types/domain';
 
@@ -43,15 +44,38 @@ function Disclosure({ label, show, children }: { label: string; show: string; ch
   );
 }
 
+function DirectoryList({ users, disabled, onChoose }: { users: UserRecord[]; disabled: boolean; onChoose: (user: UserRecord) => void }) {
+  return (
+    <ul aria-label="Directory accounts" className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200">
+      {ROLE_DEFINITIONS.flatMap((role) => users.filter((u) => u.status === 'ACTIVE' && u.roles[0] === role.code)).map((user) => (
+        <li key={user.id}>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onChoose(user)}
+            className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-brand-soft/50 focus-visible:-outline-offset-2"
+          >
+            <span className="min-w-0">
+              <span className="block truncate text-xs font-semibold">{user.displayName} </span>
+              <span className="block truncate text-xs text-slate-600">{user.email} </span>
+            </span>
+            <span className="shrink-0 text-xs font-semibold text-brand-dark">{ROLE_BY_CODE[user.roles[0]].shortLabel}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
- * Simulated sign-in. It accepts built-in accounts only, keeps no password and issues no token. The
- * real page will keep this layout and call the API's session endpoints instead.
+ * With Appwrite this is a real sign-in, and the directory only fills in an email. On built-in data it
+ * is simulated: the directory signs in by itself, no password is kept and no token is issued.
  */
 export default function LoginPage() {
   const from: unknown = useLocation().state?.from;
   const { activeUser, usersQuery, signIn, switchUser, preferences } = useOptionalSession();
   const { pushToast } = useToast();
-  const { register, handleSubmit, formState } = useForm({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } });
+  const { register, handleSubmit, formState, setValue, setFocus } = useForm({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } });
 
   const welcome = (user: UserRecord) =>
     pushToast({ tone: 'success', title: `Welcome back, ${user.displayName}`, description: `Signed in as ${ROLE_BY_CODE[user.roles[0]].label}.` });
@@ -109,32 +133,30 @@ export default function LoginPage() {
       </form>
 
       <div className="space-y-2">
-        <Disclosure label="Sign in with a directory account" show="Browse directory">
-          <QueryView query={usersQuery} skeletonClassName="h-56">
-            {(users) => (
-              <ul aria-label="Directory accounts" className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200">
-                {ROLE_DEFINITIONS.flatMap((role) => users.filter((u) => u.status === 'ACTIVE' && u.roles[0] === role.code)).map((user) => (
-                  <li key={user.id}>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        withPassword.reset();
-                        withAccount.mutate(user.id);
-                      }}
-                      className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-brand-soft/50 focus-visible:-outline-offset-2"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-xs font-semibold">{user.displayName} </span>
-                        <span className="block truncate text-xs text-slate-600">{user.email} </span>
-                      </span>
-                      <span className="shrink-0 text-xs font-semibold text-brand-dark">{ROLE_BY_CODE[user.roles[0]].shortLabel}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </QueryView>
+        <Disclosure label={isShared ? 'Choose an account, then type the password' : 'Sign in with a directory account'} show="Browse directory">
+          {isShared ? (
+            <DirectoryList
+              users={startingAccounts}
+              disabled={busy}
+              onChoose={(user) => {
+                setValue('email', user.email, { shouldValidate: true });
+                setFocus('password');
+              }}
+            />
+          ) : (
+            <QueryView query={usersQuery} skeletonClassName="h-56">
+              {(users) => (
+                <DirectoryList
+                  users={users}
+                  disabled={busy}
+                  onChoose={(user) => {
+                    withPassword.reset();
+                    withAccount.mutate(user.id);
+                  }}
+                />
+              )}
+            </QueryView>
+          )}
         </Disclosure>
       </div>
     </AuthLayout>

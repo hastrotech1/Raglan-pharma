@@ -10,7 +10,7 @@ import { Button } from '@/src/components/ui/Button';
 import { DialogClose, DialogContent } from '@/src/components/ui/Dialog';
 import { Input, Select } from '@/src/components/ui/FormControls';
 import { useAction } from '@/src/hooks/useAction';
-import { adminService } from '@/src/services';
+import { adminService, isShared } from '@/src/services';
 import type { RoleCode, UserRecord } from '@/src/types/domain';
 
 const ROLE_CODES = ROLE_DEFINITIONS.map((r) => r.code) as [RoleCode, ...RoleCode[]];
@@ -46,7 +46,7 @@ export function UserDialog({ user, onClose }: { user?: UserRecord; onClose: () =
   const role = useWatch({ control, name: 'role' });
   const save = useAction({
     run: (values: z.infer<typeof schema>) => (user ? adminService.updateUser(activeUser.id, user.id, values) : adminService.createUser(activeUser.id, values)),
-    success: (saved) => (user ? { title: `${saved.displayName} updated` } : { title: `${saved.displayName} added`, description: 'They can sign in now with the shared password.' }),
+    success: (saved) => (user ? { title: `${saved.displayName} updated` } : { title: `${saved.displayName} added`, description: isShared ? 'Give them a temporary password so they can sign in.' : 'They can sign in now with the shared password.' }),
     failureTitle: user ? 'User not updated' : 'User not added',
     onSuccess: onClose,
   });

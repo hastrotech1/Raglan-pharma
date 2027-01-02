@@ -8,6 +8,7 @@ import { useUnreadCount } from '@/src/components/navigation/Sidebar';
 import { useToast } from '@/src/components/feedback/Toasts';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from '@/src/components/ui/Menu';
 import { initials } from '@/src/lib/utils';
+import { isShared } from '@/src/services';
 import { errorMessage } from '@/src/services/errors';
 
 function OrderSearch() {
@@ -33,7 +34,7 @@ function OrderSearch() {
   );
 }
 
-/** Shortcut past the login page. Real roles will come from the signed-in account. */
+/** On built-in data, a shortcut past the login page. With a real sign-in, the role comes from the account. */
 function RoleSelector() {
   const { activeUser, activeRole, usersQuery, switchUser } = useSession();
   const { confirmLeave } = useUnsavedChanges();
@@ -62,24 +63,30 @@ function RoleSelector() {
         <span className="leading-tight">
           <span className="block text-xs text-slate-600">Role </span>
           <span className="block text-sm font-bold">{ROLE_BY_CODE[activeRole].shortLabel}</span>
-          <span className="sr-only">, {activeUser.displayName}. Change role</span>
+          <span className="sr-only">, {activeUser.displayName}. {isShared ? 'Your account' : 'Change role'}</span>
         </span>
         <ChevronDown className="h-4 w-4 text-slate-600" aria-hidden="true" />
       </MenuTrigger>
       <MenuContent>
-        <MenuLabel>Switch to see another person's screens without signing out.</MenuLabel>
-        <MenuRadioGroup value={activeUser.id} onValueChange={(id) => void change(id)}>
-          {ROLE_DEFINITIONS.flatMap((role) =>
-            users
-              .filter((user) => user.roles[0] === role.code)
-              .map((user) => (
-                <MenuRadioItem key={user.id} value={user.id}>
-                  <span className="block font-semibold">{role.label}</span>
-                  <span className="block text-xs text-slate-600">{user.displayName}</span>
-                </MenuRadioItem>
-              )),
-          )}
-        </MenuRadioGroup>
+        {isShared ? (
+          <MenuLabel>Signed in as {activeUser.displayName}</MenuLabel>
+        ) : (
+          <>
+            <MenuLabel>Switch to see another person's screens without signing out.</MenuLabel>
+            <MenuRadioGroup value={activeUser.id} onValueChange={(id) => void change(id)}>
+              {ROLE_DEFINITIONS.flatMap((role) =>
+                users
+                  .filter((user) => user.roles[0] === role.code)
+                  .map((user) => (
+                    <MenuRadioItem key={user.id} value={user.id}>
+                      <span className="block font-semibold">{role.label}</span>
+                      <span className="block text-xs text-slate-600">{user.displayName}</span>
+                    </MenuRadioItem>
+                  )),
+              )}
+            </MenuRadioGroup>
+          </>
+        )}
         <MenuSeparator />
         <MenuItem onSelect={() => navigate('/profile')}>
           <User className="h-4 w-4" aria-hidden="true" />

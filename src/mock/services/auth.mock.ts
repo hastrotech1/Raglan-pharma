@@ -31,9 +31,13 @@ const expired = () => problem(410, 'RESET_EXPIRED', 'Start again', 'This reset h
  * it with the API's session endpoints.
  */
 export const authMock: SessionService = {
+  async signedInUserId() {
+    return undefined;
+  },
   async getAccounts() {
     return loadState().users;
   },
+  async signOut() {},
   async signIn(email, password) {
     await request();
     const user = userByEmail(loadState(), email);

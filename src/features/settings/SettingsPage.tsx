@@ -7,6 +7,8 @@ import { Section } from '@/src/components/layout/Section';
 import { Button } from '@/src/components/ui/Button';
 import { Dialog, DialogClose, DialogContent } from '@/src/components/ui/Dialog';
 import { Select } from '@/src/components/ui/FormControls';
+import { isShared } from '@/src/services';
+import { errorMessage } from '@/src/services/errors';
 import type { UserPreferences } from '@/src/types/domain';
 
 const PAGE_SIZES: Array<UserPreferences['defaultOrderPageSize']> = [8, 15, 25];
@@ -18,14 +20,20 @@ const LANDING_PAGES: Array<{ value: UserPreferences['defaultLandingRoute']; labe
 ];
 
 export default function SettingsPage() {
-  const { preferences, updatePreferences, resetData } = useSession();
+  const { preferences, updatePreferences, resetData, hasPermission } = useSession();
+  // Shared data is everyone's, so only an administrator can clear it. The server checks this too.
+  const canReset = !isShared || hasPermission('config:manage');
   const { pushToast } = useToast();
   const [confirmReset, setConfirmReset] = useState(false);
 
   async function reset() {
-    await resetData();
+    try {
+      await resetData();
+      pushToast({ tone: 'success', title: 'Data reset' });
+    } catch (error) {
+      pushToast({ tone: 'danger', title: 'Data not reset', description: errorMessage(error) });
+    }
     setConfirmReset(false);
-    pushToast({ tone: 'success', title: 'Data reset' });
   }
 
   return (
@@ -93,14 +101,16 @@ export default function SettingsPage() {
             </span>
           </label>
         </Section>
-        <Section title="Data" description="Put every order, client and user back to the start.">
-          <Button variant="outlineDanger" onClick={() => setConfirmReset(true)}>
-            Reset data
-          </Button>
-        </Section>
+        {canReset && (
+          <Section title="Data" description={isShared ? 'Put every order and client back to the start, for everyone. Users stay.' : 'Put every order, client and user back to the start.'}>
+            <Button variant="outlineDanger" onClick={() => setConfirmReset(true)}>
+              Reset data
+            </Button>
+          </Section>
+        )}
       </div>
       <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
-        <DialogContent title="Reset data?" description="Everything done in this browser is lost.">
+        <DialogContent title="Reset data?" description={isShared ? 'Everything that anyone has done is lost, and it cannot be undone.' : 'Everything done in this browser is lost.'}>
           <div className="flex justify-end gap-3">
             <DialogClose asChild>
               <Button variant="secondary">Cancel</Button>

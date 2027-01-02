@@ -4,6 +4,7 @@ import { ROLE_BY_CODE } from '@/src/app/config/roles';
 import { useSession } from '@/src/app/providers/SessionContext';
 import { PageHeader } from '@/src/components/layout/PageHeader';
 import { Button, ButtonLink } from '@/src/components/ui/Button';
+import { isShared } from '@/src/services';
 
 export function NotFoundPage() {
   return (
@@ -30,10 +31,14 @@ export function NoAccessPage({ item }: { item: NavItem }) {
     <>
       <PageHeader
         title={`${item.label} is not part of this role`}
-        description={`The ${ROLE_BY_CODE[activeRole].label} role would not have this page. Switch role to see it. In the real system the server, not this screen, must refuse the request.`}
+        description={
+          isShared
+            ? `The ${ROLE_BY_CODE[activeRole].label} role does not have this page. To see it, sign in with an account that does.`
+            : `The ${ROLE_BY_CODE[activeRole].label} role would not have this page. Switch role to see it. In the real system the server, not this screen, must refuse the request.`
+        }
       />
       <div className="flex flex-wrap gap-3">
-        {item.roles.map((role) => (
+        {!isShared && item.roles.map((role) => (
           <Button key={role} variant="secondary" onClick={() => void switchRole(role)}>
             Switch to {ROLE_BY_CODE[role].label}
           </Button>
