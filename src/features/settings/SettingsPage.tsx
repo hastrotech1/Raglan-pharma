@@ -64,7 +64,7 @@ export default function SettingsPage() {
                 </Select>
               )}
             </FormField>
-            <FormField label="First page after choosing a role" hint="Roles without that page start on their dashboard.">
+            <FormField label="First page after signing in" hint="Roles without that page start on their dashboard.">
               {(control) => (
                 <Select
                   {...control}

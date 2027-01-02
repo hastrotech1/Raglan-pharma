@@ -1,6 +1,6 @@
 # Raglan OMS prototype
 
-An interactive demonstration of the proposed Raglan order management system. Every client, order, price and decision in it is made up. It has no backend, no real sign-in and sends nothing.
+An interactive demonstration of the proposed Raglan order management system. Every client, order, price and decision in it is made up. It has no backend, only a simulated sign-in and sends nothing.
 
 ## Run it
 
@@ -13,11 +13,13 @@ npm run dev
 
 Open http://localhost:3000. To run the production build instead: `npm run build`, then `npm run preview`, then open http://localhost:4173.
 
-## Change roles
+## Sign in
 
-There are no passwords. Choose one of the eight roles on the first page. After that, use the **Demo role** button at the top right.
+The login page lists ten demo accounts, at least one for each role. Choose one, or type its email with the password `RaglanDemo`. Nobody should enter a real password.
 
-This only shows what each role would see. It protects nothing: the future API must check every permission itself.
+To change role without signing out, use the **Demo role** button at the top right.
+
+The login and roles only show what each person would see. They protect nothing: the future API must check every permission itself.
 
 **Demo controls**, in the black bar at the top, can reset the data, simulate an outage or open the guided scenarios. Your changes stay in this browser until you reset them.
 

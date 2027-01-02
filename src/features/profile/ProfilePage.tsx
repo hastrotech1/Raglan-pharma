@@ -62,7 +62,7 @@ export default function ProfilePage() {
               ['Last opened', formatDateTime(activeUser.lastLoginAt)],
             ]}
           />
-          <Notice className="mt-4">There is no password. Switch roles from the bar at the top.</Notice>
+          <Notice className="mt-4">Passwords cannot be changed here. Every demo account shares one.</Notice>
         </Section>
       </div>
     </>
